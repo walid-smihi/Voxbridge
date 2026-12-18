@@ -62,7 +62,7 @@ def test_failures_leave_the_existing_install_alone(server, home):
 
 
 def test_tar_without_data_filter(server, home, monkeypatch):
-    monkeypatch.delattr(downloads.tarfile, "data_filter")
+    monkeypatch.delattr(downloads.tarfile, "data_filter", raising=False)
     _, url = server
     target = home / "installed"
     downloads.install(package(url + "pack.tar.bz2", target), lambda *_: None)
