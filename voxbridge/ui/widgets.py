@@ -1,14 +1,23 @@
-"""Petits composants : niveau sonore et sous-titres flottants."""
+"""Petits composants réutilisés par les fenêtres."""
 
 from __future__ import annotations
 
 import math
+from typing import ClassVar
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QWidget,
+)
 
-from . import theme
+from . import icons, theme
 
 
 class LevelMeter(QWidget):
@@ -18,7 +27,7 @@ class LevelMeter(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedSize(64, 26)
+        self.setFixedSize(58, 24)
         self.setAccessibleName("Niveau sonore")
         self._level = 0.0
 
@@ -47,107 +56,140 @@ class LevelMeter(QWidget):
 class ElidedLabel(QLabel):
     """Texte d'une ligne, raccourci par « … » si la place manque."""
 
-    def __init__(self, text: str) -> None:
-        super().__init__(text, objectName="muted")
-        self.setMinimumWidth(80)
+    def __init__(self, text: str = "", color: str = theme.MUTED) -> None:
+        super().__init__(text)
+        self._color = color
+        self.setMinimumWidth(60)
 
     def setText(self, text: str) -> None:
         super().setText(text)
         self.setToolTip(text)
 
+    def set_color(self, color: str) -> None:
+        self._color = color
+        self.update()
+
     def minimumSizeHint(self) -> QSize:
-        return QSize(80, super().minimumSizeHint().height())
+        return QSize(60, super().minimumSizeHint().height())
 
     def paintEvent(self, _event) -> None:
         text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
         painter = QPainter(self)
-        painter.setPen(QColor(theme.MUTED))
+        painter.setPen(QColor(self._color))
         painter.drawText(self.rect(), Qt.AlignmentFlag.AlignVCenter, text)
 
 
-class Overlay(QWidget):
-    """Sous-titres par-dessus les autres fenêtres. Se déplace à la souris, molette pour la taille."""
+class Dot(QLabel):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedSize(8, 8)
+        self._color = theme.MUTED
 
-    font_size_changed = Signal(int)
-    closed = Signal()
-
-    def __init__(self, font_size: int) -> None:
-        flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
-        super().__init__(None, flags)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowTitle("VoxBridge, sous-titres")
-        self.setToolTip("Glisser pour déplacer, molette pour la taille, double-clic pour fermer")
-        self._font_size = font_size
-        self._drag: QPoint | None = None
-
-        self._previous, self._current = QLabel(), QLabel()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 16, 26, 18)
-        layout.setSpacing(6)
-        for label in (self._previous, self._current):
-            label.setWordWrap(True)
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            layout.addWidget(label)
-        self._apply_font()
-        self.set_text("", "")
-
-    def place(self) -> None:
-        screen = QGuiApplication.primaryScreen().availableGeometry()
-        width = min(1000, int(screen.width() * 0.7))
-        self.setFixedWidth(width)
-        self._fit(bottom=screen.bottom() - 60)
-        self.move(screen.center().x() - width // 2, self.y())
-
-    def set_text(self, previous: str, current: str) -> None:
-        self._previous.setText(previous)
-        self._previous.setVisible(bool(previous))
-        self._current.setText(current or ("" if previous else "En attente de parole"))
-        self._current.setVisible(bool(self._current.text()))
-        self._fit(bottom=self.geometry().bottom())
-
-    def _fit(self, bottom: int) -> None:
-        """Grandit vers le haut : la dernière ligne reste à la même place."""
-        height = max(self.layout().heightForWidth(self.width()), self.minimumSizeHint().height())
-        self.setFixedHeight(height)
-        self.move(self.x(), bottom - height + 1)
-
-    def _apply_font(self) -> None:
-        size = self._font_size
-        self._previous.setStyleSheet(f"font-size: {round(size * 0.75)}px; color: {theme.MUTED};")
-        self._current.setStyleSheet(f"font-size: {size}px; font-weight: 600; color: {theme.PAPER};")
+    def set_color(self, color: str) -> None:
+        self._color = color
+        self.update()
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        background = QColor(theme.INK)
-        background.setAlpha(225)
-        painter.setBrush(background)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(self.rect(), 16, 16)
+        painter.setBrush(QColor(self._color))
+        painter.drawEllipse(self.rect())
 
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._drag = event.globalPosition().toPoint() - self.pos()
 
-    def mouseMoveEvent(self, event) -> None:
-        if self._drag is not None:
-            self.move(event.globalPosition().toPoint() - self._drag)
+class StatusPill(QFrame):
+    """État de l'écoute : point coloré et texte."""
 
-    def mouseReleaseEvent(self, _event) -> None:
-        self._drag = None
+    COLORS: ClassVar[dict[str, str]] = {
+        "idle": theme.MUTED,
+        "busy": theme.MUTED,
+        "live": theme.AMBER,
+        "error": theme.RED,
+    }
 
-    def mouseDoubleClickEvent(self, _event) -> None:
-        self.close()
+    def __init__(self) -> None:
+        super().__init__(objectName="pill")
+        self.setFixedHeight(30)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 0, 14, 0)
+        row.setSpacing(8)
+        self._dot = Dot()
+        self._text = ElidedLabel()
+        row.addWidget(self._dot)
+        row.addWidget(self._text, 1)
 
-    def wheelEvent(self, event) -> None:
-        step = 2 if event.angleDelta().y() > 0 else -2
-        self._font_size = max(16, min(60, self._font_size + step))
-        self._apply_font()
-        self._fit(bottom=self.geometry().bottom())
-        self.font_size_changed.emit(self._font_size)
+    def sizeHint(self) -> QSize:
+        width = self._text.fontMetrics().horizontalAdvance(self._text.text()) + 12 + 14 + 8 + 8 + 4
+        return QSize(width, 30)
 
-    def closeEvent(self, event) -> None:
-        self.closed.emit()
-        super().closeEvent(event)
+    def set(self, state: str, text: str) -> None:
+        self._dot.set_color(self.COLORS[state])
+        self._text.set_color(theme.PAPER if state == "live" else self.COLORS[state])
+        self._text.setText(text)
+        self.updateGeometry()
+
+    def text(self) -> str:
+        return self._text.text()
+
+
+class Switch(QAbstractButton):
+    """Interrupteur marche/arrêt."""
+
+    def __init__(self, checked: bool = False, name: str = "") -> None:
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setAccessibleName(name)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFixedSize(42, 24)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on = self.isChecked()
+        track = QColor(theme.AMBER if on else theme.LINE)
+        knob = QColor(theme.INK if on else theme.PAPER)
+        if not self.isEnabled():
+            track.setAlpha(80)
+            knob.setAlpha(120)
+        painter.setPen(QPen(QColor(theme.PAPER), 1.5) if self.hasFocus() else Qt.PenStyle.NoPen)
+        painter.setBrush(track)
+        painter.drawRoundedRect(QRectF(0.75, 0.75, 40.5, 22.5), 11.25, 11.25)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(knob)
+        painter.drawEllipse(QRectF(21 if on else 4, 4, 16, 16))
+
+
+class Segmented(QFrame):
+    """Choix exclusif entre quelques options, façon onglets."""
+
+    changed = Signal(int)
+
+    def __init__(self, labels: list[tuple[str, str]], current: int) -> None:
+        super().__init__(objectName="segment")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(3, 3, 3, 3)
+        row.setSpacing(2)
+        self.group = QButtonGroup(self)
+        for index, (label, tip) in enumerate(labels):
+            button = QPushButton(label, checkable=True, toolTip=tip)
+            self.group.addButton(button, index)
+            row.addWidget(button)
+        self.group.button(current).setChecked(True)
+        self.group.idClicked.connect(self.changed)
+
+    def current(self) -> int:
+        return self.group.checkedId()
+
+    def set_current(self, index: int) -> None:
+        self.group.button(index).setChecked(True)
+
+
+def icon_button(name: str, tip: str, checkable: bool = False) -> QPushButton:
+    button = QPushButton(objectName="icon", toolTip=tip, checkable=checkable)
+    button.setAccessibleName(tip)
+    button.setIcon(icons.icon(name, theme.MUTED, theme.AMBER if checkable else None))
+    button.setIconSize(QSize(20, 20))
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    return button

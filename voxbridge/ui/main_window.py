@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
-    QPalette,
+    QKeySequence,
+    QPixmap,
+    QShortcut,
     QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
@@ -16,8 +18,6 @@ from PySide6.QtGui import (
     QTextOption,
 )
 from PySide6.QtWidgets import (
-    QButtonGroup,
-    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -31,12 +31,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import config, downloads
-from ..audio import AudioError, list_microphones
+from .. import config, downloads, paths
 from ..pipeline import Event, Pipeline
-from . import theme
+from . import icons, theme
+from .compact import CompactWindow
+from .settings import SettingsDialog
 from .setup_page import SetupPage
-from .widgets import ElidedLabel, LevelMeter, Overlay
+from .widgets import LevelMeter, Segmented, StatusPill, icon_button
+
+SOURCES = [("Son du PC", "Vidéos, appels, jeux : tout ce qui sort du PC"), ("Micro", "Ta voix ou la pièce")]
 
 
 class MainWindow(QMainWindow):
@@ -47,15 +50,18 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("VoxBridge")
         self.resize(960, 680)
-        self.setMinimumSize(780, 480)
+        self.setMinimumSize(760, 500)
         self.cfg = config.load()
         self._pipeline: Pipeline | None = None
         self._captions: list[tuple[str, str, str]] = []
-        self._overlay: Overlay | None = None
         self._device = ""
+        self._compact = CompactWindow(self.cfg)
+        self._compact.toggle_requested.connect(self._toggle)
+        self._compact.expand_requested.connect(self._leave_compact)
+        self._compact.changed.connect(self._compact_changed)
+        self._settings: SettingsDialog | None = None
 
-        self._stack = QStackedWidget()
-        self._stack.setObjectName("root")
+        self._stack = QStackedWidget(objectName="root")
         self._setup = SetupPage()
         self._setup.finished.connect(self._show_ready)
         self._setup.skipped.connect(self._skip_translation)
@@ -63,6 +69,10 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._build_main())
         self.setCentralWidget(self._stack)
         self._event.connect(self._handle)
+        QShortcut(QKeySequence("Ctrl+M"), self, self._enter_compact)
+        QShortcut(QKeySequence("Ctrl+,"), self, self._open_settings)
+        QShortcut(QKeySequence("Ctrl+M"), self._compact, self._leave_compact)
+        self._set_status("idle", "Prêt")
         if not downloads.missing(self.cfg.translate):
             self._show_ready()
 
@@ -73,77 +83,79 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self._build_top())
+        layout.addWidget(self._build_header())
 
         self._history = QTextEdit(readOnly=True)
         self._history.document().setDocumentMargin(0)
-        self._history.setPlaceholderText(
-            "Lance une vidéo, un appel ou un stream en anglais, puis clique sur Démarrer."
-        )
-        palette = self._history.palette()
-        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme.MUTED))
-        self._history.setPalette(palette)
         self._following = True
         self._history.verticalScrollBar().rangeChanged.connect(self._follow)
         self._history.verticalScrollBar().valueChanged.connect(self._scrolled)
+        self._body = QStackedWidget()
+        self._body.addWidget(self._build_empty())
+        self._body.addWidget(self._history)
+
         self._live = self._build_live()
-        body = QVBoxLayout()
-        body.setContentsMargins(28, 20, 28, 20)
-        body.setSpacing(16)
-        body.addWidget(self._history, 1)
-        body.addWidget(self._live)
-        self._error = QLabel(objectName="error", wordWrap=True)
+        self._error = QLabel(objectName="banner", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self._error.hide()
+        body = QVBoxLayout()
+        body.setContentsMargins(28, 8, 28, 20)
+        body.setSpacing(14)
+        body.addWidget(self._body, 1)
+        body.addWidget(self._live)
         body.addWidget(self._error)
         layout.addLayout(body, 1)
-        layout.addWidget(self._build_bottom())
+        layout.addWidget(self._build_footer())
         self._refresh_controls()
         return page
 
-    def _build_top(self) -> QWidget:
-        bar = QFrame(objectName="bar")
+    def _build_header(self) -> QWidget:
+        bar = QFrame(objectName="header")
         row = QHBoxLayout(bar)
-        row.setContentsMargins(28, 12, 28, 12)
-        row.setSpacing(8)
-
-        self._source = QButtonGroup(self)
-        for index, (label, tip) in enumerate(
-            [("Son du PC", "Vidéos, appels, jeux : tout ce qui sort du PC"), ("Micro", "Ta voix ou la pièce")]
-        ):
-            button = QPushButton(label, checkable=True, toolTip=tip)
-            self._source.addButton(button, index)
-            row.addWidget(button)
-        self._source.button(int(self.cfg.source == "mic")).setChecked(True)
-        self._source.idClicked.connect(lambda _: self._settings_changed())
-
-        self._mics = QComboBox()
-        self._mics.setAccessibleName("Choix du micro")
-        self._mics.setFixedWidth(230)
-        self._mics.addItem("Micro par défaut", "")
-        try:
-            for device in list_microphones():
-                self._mics.addItem(device.name, device.name)
-        except (AudioError, OSError):
-            pass  # le message utile s'affichera au démarrage de l'écoute
-        self._mics.setCurrentIndex(max(0, self._mics.findData(self.cfg.device_name)))
-        self._mics.currentIndexChanged.connect(lambda _: self._settings_changed())
-        row.addWidget(self._mics)
+        row.setContentsMargins(28, 16, 20, 12)
+        row.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(_logo(26))
+        row.addWidget(logo)
+        row.addWidget(QLabel("VoxBridge", objectName="brand"))
+        row.addSpacing(10)
+        self._pill = StatusPill()
+        self._pill.setMaximumWidth(420)
+        row.addWidget(self._pill)
         row.addStretch()
-
-        self._translate = QPushButton("Traduire en français", checkable=True, checked=self.cfg.translate)
-        self._translate.clicked.connect(lambda _: self._settings_changed())
-        self._original = QPushButton("Garder l'anglais", checkable=True, checked=self.cfg.show_original)
-        self._original.setToolTip("Affiche aussi la phrase d'origine")
-        self._original.clicked.connect(lambda _: self._settings_changed())
-        row.addWidget(self._translate)
-        row.addWidget(self._original)
+        self._compact_button = QPushButton("Mode réduit", objectName="ghost")
+        self._compact_button.setIcon(icons.icon("compact", theme.PAPER))
+        self._compact_button.setIconSize(QSize(18, 18))
+        self._compact_button.setStyleSheet("padding: 7px 14px 7px 11px;")
+        self._compact_button.setToolTip("Sous-titres flottants par-dessus les autres fenêtres (Ctrl+M)")
+        self._compact_button.clicked.connect(self._enter_compact)
+        settings = icon_button("settings", "Réglages (Ctrl+,)")
+        settings.clicked.connect(self._open_settings)
+        row.addWidget(self._compact_button)
+        row.addWidget(settings)
         return bar
+
+    def _build_empty(self) -> QWidget:
+        page = QWidget()
+        column = QVBoxLayout(page)
+        column.addStretch(2)
+        logo = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        logo.setPixmap(_logo(64))
+        column.addWidget(logo)
+        column.addSpacing(10)
+        column.addWidget(
+            QLabel("Prêt à écouter", objectName="emptyTitle", alignment=Qt.AlignmentFlag.AlignCenter)
+        )
+        self._empty_hint = QLabel(objectName="muted", alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
+        column.addWidget(self._empty_hint)
+        column.addStretch(3)
+        return page
 
     def _build_live(self) -> QWidget:
         frame = QFrame(objectName="live")
         column = QVBoxLayout(frame)
-        column.setContentsMargins(22, 16, 22, 18)
+        column.setContentsMargins(20, 12, 22, 16)
         column.setSpacing(4)
+        column.addWidget(QLabel("EN DIRECT", objectName="liveTag"))
         self._live_text = QLabel(objectName="liveText", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self._live_original = QLabel(
             objectName="liveOriginal", wordWrap=True, textFormat=Qt.TextFormat.PlainText
@@ -153,28 +165,29 @@ class MainWindow(QMainWindow):
         frame.hide()
         return frame
 
-    def _build_bottom(self) -> QWidget:
-        bar = QFrame(objectName="bar")
+    def _build_footer(self) -> QWidget:
+        bar = QFrame(objectName="footer")
         row = QHBoxLayout(bar)
-        row.setContentsMargins(28, 14, 28, 14)
-        row.setSpacing(14)
+        row.setContentsMargins(28, 14, 20, 14)
+        row.setSpacing(12)
         self._start = QPushButton("Démarrer", objectName="primary")
-        self._start.setMinimumWidth(130)
+        self._start.setIconSize(QSize(16, 16))
+        self._start.setMinimumWidth(136)
         self._start.clicked.connect(self._toggle)
         self._meter = LevelMeter()
-        self._status = ElidedLabel("Prêt")
-        self._clear = QPushButton("Effacer", objectName="quiet")
+        self._source = Segmented(SOURCES, int(self.cfg.source == "mic"))
+        self._source.changed.connect(self._source_changed)
+        self._clear = icon_button("trash", "Effacer l'historique")
         self._clear.clicked.connect(self._clear_history)
-        self._save = QPushButton("Enregistrer", objectName="quiet")
+        self._save = icon_button("save", "Enregistrer en fichier texte")
         self._save.clicked.connect(self._save_history)
-        self._float = QPushButton("Sous-titres flottants", checkable=True)
-        self._float.setToolTip("Affiche les sous-titres par-dessus les autres fenêtres")
-        self._float.toggled.connect(self._toggle_overlay)
         row.addWidget(self._start)
         row.addWidget(self._meter)
-        row.addWidget(self._status, 1)
-        for button in (self._clear, self._save, self._float):
-            row.addWidget(button)
+        row.addStretch()
+        row.addWidget(self._source)
+        row.addSpacing(8)
+        row.addWidget(self._clear)
+        row.addWidget(self._save)
         return bar
 
     def _show_ready(self) -> None:
@@ -182,34 +195,80 @@ class MainWindow(QMainWindow):
         self._start.setFocus()
 
     def _skip_translation(self) -> None:
-        self._translate.setChecked(False)
+        self.cfg.translate = False
         self._settings_changed()
         self._show_ready()
 
     # Réglages
 
-    def _settings_changed(self) -> None:
-        self.cfg.source = "mic" if self._source.checkedId() == 1 else "loopback"
-        self.cfg.device_name = self._mics.currentData() or ""
-        self.cfg.translate = self._translate.isChecked()
-        self.cfg.show_original = self._original.isChecked()
+    def _source_changed(self, index: int) -> None:
+        self.cfg.source = "mic" if index == 1 else "loopback"
+        self._settings_changed()
+
+    def _open_settings(self) -> None:
+        if self._settings is None:
+            self._settings = SettingsDialog(self.cfg, self._pipeline is not None, self)
+            self._settings.changed.connect(self._settings_changed)
+            self._settings.finished.connect(lambda _: setattr(self, "_settings", None))
+        self._settings.show()
+        self._settings.raise_()
+        self._settings.activateWindow()
+
+    def _compact_changed(self) -> None:
         config.save(self.cfg)
+        if self._settings:
+            self._settings.sync()
+
+    def _settings_changed(self) -> None:
+        config.save(self.cfg)
+        self._source.set_current(int(self.cfg.source == "mic"))
+        self._compact.apply_settings()
         self._refresh_controls()
         self._render_history()
         if downloads.missing(self.cfg.translate):
+            if self._settings:
+                self._settings.close()
             self._setup.refresh()
             self._stack.setCurrentIndex(0)
 
     def _refresh_controls(self) -> None:
         idle = self._pipeline is None
-        for button in self._source.buttons():
-            button.setEnabled(idle)
-        self._mics.setEnabled(idle)
-        self._mics.setVisible(self.cfg.source == "mic")
-        self._translate.setEnabled(idle)
-        self._original.setVisible(self.cfg.translate)
+        self._source.setEnabled(idle)
+        self._source.setToolTip("" if idle else "La source se change à l'arrêt de l'écoute.")
         for button in (self._clear, self._save):
             button.setEnabled(bool(self._captions))
+        what = "le son du PC" if self.cfg.source == "loopback" else "ton micro"
+        language = "traduit en français" if self.cfg.translate else "en anglais"
+        self._empty_hint.setText(
+            f"Clique sur Démarrer : VoxBridge écoute {what} et affiche ce qui est dit, {language}."
+        )
+        self._body.setCurrentIndex(1 if self._captions else 0)
+        if self._settings:
+            self._settings.set_running(not idle)
+
+    # Mode réduit
+
+    def _enter_compact(self) -> None:
+        if self._stack.currentIndex() != 1:
+            return
+        self._compact.place()
+        self._update_compact()
+        self._compact.show()
+        self._compact.raise_()
+        self.hide()
+
+    def _leave_compact(self) -> None:
+        self._compact.hide()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _update_compact(self, current: str = "") -> None:
+        last = (self._captions[-1][2] or self._captions[-1][1]) if self._captions else ""
+        if current:
+            self._compact.set_text(last, current)
+        else:
+            self._compact.set_text("", last)
 
     # Écoute
 
@@ -218,43 +277,63 @@ class MainWindow(QMainWindow):
             self._error.hide()
             self._pipeline = Pipeline(self.cfg, self._event.emit)
             self._pipeline.start()
-            self._start.setText("Arrêter")
+            self._set_running(True)
         else:
             self._pipeline.stop()
             self._start.setEnabled(False)
-            self._status.setText("Arrêt en cours")
+            self._compact.set_enabled(False)
+            self._set_status("busy", "Arrêt en cours")
         self._refresh_controls()
+
+    def _set_running(self, running: bool) -> None:
+        self._start.setText("Arrêter" if running else "Démarrer")
+        self._start.setIcon(icons.icon("stop" if running else "play", theme.INK))
+        self._compact.set_running(running)
+        self._compact.set_text("", "")
+
+    def _set_status(self, state: str, text: str) -> None:
+        self._pill.set(state, text)
+        self._compact.set_status(text)
 
     def _handle(self, event: Event) -> None:
         match event.kind:
             case "loading":
-                self._status.setText("Chargement du modèle")
+                self._set_status("busy", "Chargement du modèle…")
             case "listening":
                 self._device = event.text.replace(" [Loopback]", "")
-                self._status.setText(f"Écoute : {self._device}")
+                self._set_status("live", f"Écoute : {self._device}")
             case "level":
                 self._meter.set_level(event.value)
+                self._compact.set_level(event.value)
             case "partial":
                 self._show_live(event.text, event.translation)
             case "caption":
                 self._captions.append((datetime.now().strftime("%H:%M:%S"), event.text, event.translation))
                 self._append(self._captions[-1])
                 self._refresh_controls()
-                self._update_overlay("")
+                self._update_compact()
             case "delay":
-                late = f", {event.value:.0f} s de retard" if event.value >= 2 else ""
-                self._status.setText(f"Écoute : {self._device}{late}")
+                late = f" · {event.value:.0f} s de retard" if event.value >= 2 else ""
+                self._set_status("live", f"Écoute : {self._device}{late}")
             case "error":
                 self._error.setText(event.text)
                 self._error.show()
+                self._compact.set_text("", event.text)
             case "stopped":
                 self._pipeline = None
                 self._meter.clear()
+                self._compact.clear_level()
                 self._live.hide()
-                self._start.setText("Démarrer")
+                self._set_running(False)
                 self._start.setEnabled(True)
+                self._compact.set_enabled(True)
                 self._refresh_controls()
-                self._status.setText("Prêt")
+                if self._error.isVisible():
+                    self._set_status("error", "Écoute interrompue")
+                    self._compact.set_text("", self._error.text())
+                else:
+                    self._set_status("idle", "Prêt")
+                    self._update_compact()
 
     # Affichage
 
@@ -266,16 +345,16 @@ class MainWindow(QMainWindow):
         self._live_original.setText(original)
         self._live_original.setVisible(bool(original))
         self._live.setVisible(bool(main))
-        self._update_overlay(main)
+        self._update_compact(main)
 
     def _append(self, caption: tuple[str, str, str]) -> None:
         time, text, translation = caption
         original = text if translation and self.cfg.show_original else ""
         cursor = QTextCursor(self._history.document())
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        self._line(cursor, time, translation or text, theme.PAPER, 17, space=3 if original else 16)
+        self._line(cursor, time, translation or text, theme.PAPER, 17, space=3 if original else 18)
         if original:
-            self._line(cursor, "", original, theme.MUTED, 14, space=16)
+            self._line(cursor, "", original, theme.MUTED, 14, space=18)
 
     def _line(self, cursor: QTextCursor, time: str, text: str, color: str, size: int, space: int) -> None:
         """Une ligne avec l'heure en marge et le texte aligné sur une colonne."""
@@ -310,6 +389,7 @@ class MainWindow(QMainWindow):
         self._captions.clear()
         self._history.clear()
         self._refresh_controls()
+        self._update_compact()
 
     def _save_history(self) -> None:
         name = f"voxbridge-{datetime.now():%Y-%m-%d-%Hh%M}.txt"
@@ -325,32 +405,18 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             QMessageBox.warning(self, "VoxBridge", f"Enregistrement impossible ({exc}).")
 
-    def _toggle_overlay(self, visible: bool) -> None:
-        if visible:
-            self._overlay = Overlay(self.cfg.overlay_font_size)
-            self._overlay.font_size_changed.connect(self._overlay_font_changed)
-            self._overlay.closed.connect(lambda: self._float.setChecked(False))
-            self._overlay.place()
-            self._update_overlay(self._live_text.text() if self._live.isVisible() else "")
-            self._overlay.show()
-        elif self._overlay:
-            overlay, self._overlay = self._overlay, None
-            overlay.close()
-            overlay.deleteLater()
-
-    def _overlay_font_changed(self, size: int) -> None:
-        self.cfg.overlay_font_size = size
-        config.save(self.cfg)
-
-    def _update_overlay(self, current: str) -> None:
-        if self._overlay:
-            last = (self._captions[-1][2] or self._captions[-1][1]) if self._captions else ""
-            self._overlay.set_text(last, current) if current else self._overlay.set_text("", last)
-
     def closeEvent(self, event) -> None:
-        if self._overlay:
-            self._float.setChecked(False)
+        self._compact.hide()
+        self._compact.deleteLater()
         if self._pipeline:
             self._pipeline.stop()
             self._pipeline.join(5)
         super().closeEvent(event)
+
+
+def _logo(size: int) -> QPixmap:
+    image = QPixmap(str(paths.asset("icon.png"))).scaled(
+        size * 2, size * 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    image.setDevicePixelRatio(2)
+    return image

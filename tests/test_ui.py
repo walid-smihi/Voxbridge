@@ -1,7 +1,7 @@
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from voxbridge import downloads
+from voxbridge import config, downloads
 from voxbridge.pipeline import Event
 from voxbridge.ui import main_window, theme
 
@@ -28,11 +28,16 @@ def test_first_launch_shows_setup(app):
 
 
 def test_captions_are_shown_and_saved(window, tmp_path, monkeypatch):
+    assert window._body.currentIndex() == 0  # écran d'accueil
     window._handle(Event("caption", "a < b & c", "a < b et c"))
+    assert window._body.currentIndex() == 1
     assert "a < b et c" in window._history.toPlainText()
     assert "a < b & c" in window._history.toPlainText()
-    window._original.click()
+
+    window._open_settings()
+    window._settings.original.click()
     assert "a < b & c" not in window._history.toPlainText()
+    assert config.load().show_original is False
 
     target = tmp_path / "out.txt"
     monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName", lambda *_: (str(target), ""))
@@ -45,12 +50,43 @@ def test_error_stays_visible_after_the_stop(window):
     window._handle(Event("stopped"))
     assert window._error.isVisible()
     assert window._start.text() == "Démarrer"
+    assert window._pill.text() == "Écoute interrompue"
 
 
-def test_overlay_grows_upwards(window):
-    window._float.setChecked(True)
-    bottom = window._overlay.geometry().bottom()
-    window._handle(Event("partial", "Une phrase longue " * 20))
-    assert window._overlay.geometry().bottom() == bottom
-    window._overlay.close()
-    assert not window._float.isChecked()
+def test_source_is_shared_between_footer_and_settings(window):
+    window._source.group.button(1).click()
+    assert window.cfg.source == "mic"
+    window._open_settings()
+    assert window._settings.source.current() == 1
+
+
+def test_compact_mode_replaces_the_window(window):
+    window._enter_compact()
+    assert window._compact.isVisible() and not window.isVisible()
+    window._compact.close()  # Alt+F4 ramène à la fenêtre complète
+    assert window.isVisible() and not window._compact.isVisible()
+
+
+def test_compact_hugs_the_text_and_grows_upwards(window):
+    window._enter_compact()
+    compact = window._compact
+    compact._running = True
+    compact._controls.hide()
+    window._handle(Event("partial", "Oui"))
+    short, bottom = compact.width(), compact.geometry().bottom()
+    window._handle(Event("partial", "Une phrase bien plus longue " * 12))
+    assert compact.width() > short
+    assert compact.width() <= compact._max_width
+    assert compact.geometry().bottom() == bottom
+
+
+def test_transparent_mode_and_settings_stay_in_sync(window):
+    window._open_settings()
+    window._enter_compact()
+    window._compact._transparent.click()
+    assert window.cfg.compact_transparent
+    assert window._settings.transparent.isChecked()
+    assert window._compact._current.graphicsEffect() is not None
+    window._settings.transparent.click()
+    assert window._compact._current.graphicsEffect() is None
+    assert config.load().compact_transparent is False

@@ -24,9 +24,15 @@ L'exécutable n'est pas signé : Windows peut afficher un avertissement SmartScr
 
 Choisis **Son du PC** ou **Micro**, puis **Démarrer**.
 
-**Sous-titres flottants** affiche le texte par-dessus les autres fenêtres. Glisse le bandeau pour le déplacer, utilise la molette pour changer la taille du texte et double-clique pour le fermer.
+**Mode réduit** (Ctrl+M) remplace la fenêtre par des sous-titres flottants, au-dessus des autres fenêtres. Le fond s'adapte à la longueur du texte et les commandes n'apparaissent qu'au survol.
 
-![Bandeau de sous-titres flottants](docs/overlay.png)
+- Glisse les sous-titres pour les déplacer, étire leurs bords pour changer la largeur maximale et utilise la molette pour la taille du texte.
+- L'épingle les garde au premier plan.
+- Le mode transparent retire le fond, avec l'opacité de ton choix. Un contour garde le texte lisible sur une image claire.
+
+![Sous-titres flottants en mode réduit, sur fond opaque puis transparent](docs/overlay.png)
+
+Les **Réglages** (Ctrl+,) regroupent la source, le micro, la traduction et l'apparence des sous-titres flottants.
 
 En ligne de commande, depuis les sources :
 
@@ -44,7 +50,7 @@ flowchart LR
     A[Son de Windows<br>WASAPI] -->|file d'attente| B[Nemotron Streaming<br>anglais, mot par mot]
     B --> C[Découpage<br>en sous-titres]
     C --> D[Argos / CTranslate2<br>anglais vers français]
-    D --> E[Fenêtre et<br>bandeau flottant]
+    D --> E[Fenêtre ou<br>sous-titres flottants]
 ```
 
 - **La capture ne s'arrête jamais.** Elle a son propre thread et remplit une file d'attente. Si le calcul prend du retard, il le rattrape sans perdre de son.
