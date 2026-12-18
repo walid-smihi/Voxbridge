@@ -77,9 +77,9 @@ class CompactWindow(QWidget):
         self._center_x = 0
 
         self._start = QPushButton(objectName="primary")
-        self._start.setFixedSize(36, 32)
-        self._start.setIconSize(QSize(18, 18))
-        self._start.setStyleSheet("padding: 0;")
+        self._start.setFixedSize(32, 32)
+        self._start.setIconSize(QSize(16, 16))
+        self._start.setStyleSheet("padding: 0; border-radius: 15px; min-height: 0;")
         self._start.clicked.connect(self.toggle_requested)
         self._meter = LevelMeter()
         self._status = ElidedLabel("Prêt")
@@ -137,9 +137,10 @@ class CompactWindow(QWidget):
                 self.show()  # Qt recrée la fenêtre quand ses drapeaux changent
         size = cfg.overlay_font_size
         # Sur fond transparent, le gris de la ligne précédente disparaît sur une image claire.
-        previous = "rgba(244, 239, 228, 200)" if cfg.compact_transparent else theme.MUTED
-        self._previous.setStyleSheet(f"font-size: {round(size * 0.72)}px; color: {previous};")
-        self._current.setStyleSheet(f"font-size: {size}px; font-weight: 600; color: {theme.PAPER};")
+        previous = "rgba(238, 240, 248, 200)" if cfg.compact_transparent else theme.MIST
+        display = f'font-family: "{theme.DISPLAY}";'
+        self._previous.setStyleSheet(f"{display} font-size: {round(size * 0.72)}px; color: {previous};")
+        self._current.setStyleSheet(f"{display} font-size: {size}px; font-weight: 600; color: {theme.LIGHT};")
         # Sur un fond transparent, un contour garde le texte lisible sur une image claire.
         # Les effets sont gardés en attribut : sans référence Python, ils seraient libérés aussitôt.
         self._outlines = [Outline(1), Outline(2)] if cfg.compact_transparent else []
@@ -172,7 +173,12 @@ class CompactWindow(QWidget):
             self._hide_timer.start()
         elif not running:
             self._controls.show()
-        self._start.setIcon(icons.icon("stop" if running else "play", theme.INK))
+        self._start.setIcon(
+            icons.icon("stop" if running else "play", theme.FRENCH if running else theme.NIGHT)
+        )
+        self._start.setProperty("running", running)
+        self._start.style().unpolish(self._start)
+        self._start.style().polish(self._start)
         self._start.setToolTip("Arrêter" if running else "Démarrer")
         self._start.setAccessibleName(self._start.toolTip())
 
@@ -251,7 +257,7 @@ class CompactWindow(QWidget):
             background.setAlpha(225)
             painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
         painter.setBrush(background)
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 18, 18)
 
     def _edge(self, x: int) -> str:
         if x < self.EDGE:

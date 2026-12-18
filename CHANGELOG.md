@@ -12,7 +12,8 @@ Réécriture complète. La version précédente cessait d'écouter pendant que W
 - Fenêtre de réglages : source, micro, traduction et apparence des sous-titres.
 - Exécutable Windows : ni Python, ni ffmpeg, ni CMake à installer.
 - Téléchargement des modèles depuis l'application, avec vérification des fichiers.
-- Nouvelle interface : état de l'écoute, indicateur de niveau sonore et enregistrement en fichier texte.
+- Nouvelle identité visuelle : l'anglais en cyan, le français en ambre, une onde sonore en arche qui réagit au son, et la police Bricolage Grotesque.
+- État de l'écoute toujours visible et enregistrement de l'historique en fichier texte.
 
 ### Modifié
 

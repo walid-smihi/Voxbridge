@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 from typing import ClassVar
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
@@ -20,37 +21,71 @@ from PySide6.QtWidgets import (
 from . import icons, theme
 
 
-class LevelMeter(QWidget):
-    """Montre si du son arrive, première chose à vérifier quand rien ne s'affiche."""
+def _mix(start: QColor, end: QColor, t: float) -> QColor:
+    return QColor(
+        round(start.red() + (end.red() - start.red()) * t),
+        round(start.green() + (end.green() - start.green()) * t),
+        round(start.blue() + (end.blue() - start.blue()) * t),
+    )
 
-    BARS = 9
 
-    def __init__(self) -> None:
+class Waveform(QWidget):
+    """Onde sonore en direct, du cyan de l'anglais à l'ambre du français.
+
+    En arche, le son le plus récent est au centre et s'étale vers les bords,
+    comme les piles d'un pont. Sans son, l'arche reste dessinée en sourdine.
+    """
+
+    def __init__(self, bars: int = 28, arch: bool = False, height: int = 28, bar: float = 3.0) -> None:
         super().__init__()
-        self.setFixedSize(58, 24)
+        self.setFixedHeight(height)
+        self.setMinimumWidth(round(bars * bar * 2))
         self.setAccessibleName("Niveau sonore")
-        self._level = 0.0
+        self._arch = arch
+        self._bar = bar
+        self._levels: deque[float] = deque([0.0] * bars, maxlen=bars)
 
     def set_level(self, peak: float) -> None:
-        # Échelle en décibels, de -50 dB à 0 dB, avec une descente progressive.
-        level = max(0.0, 1.0 + 20 * math.log10(max(peak, 1e-5)) / 50)
-        self._level = max(level, self._level * 0.8)
+        # Échelle en décibels, de -50 dB à 0 dB.
+        self._levels.append(max(0.0, 1.0 + 20 * math.log10(max(peak, 1e-5)) / 50))
         self.update()
 
     def clear(self) -> None:
-        self._level = 0.0
+        self._levels.extend([0.0] * self._levels.maxlen)
         self.update()
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(theme.AMBER if self._level > 0.05 else theme.LINE))
-        step = self.width() / self.BARS
-        for i in range(self.BARS):
-            arch = math.sin(math.pi * (i + 1) / (self.BARS + 1))
-            height = 4 + (self.height() - 4) * arch * min(1.0, self._level)
-            painter.drawRoundedRect(QRectF(i * step, (self.height() - height) / 2, 4, height), 2, 2)
+        count = self._levels.maxlen
+        step = self.width() / count
+        width = min(self._bar, step * 0.6)
+        start, end, quiet = QColor(theme.ENGLISH), QColor(theme.FRENCH), QColor(theme.LINE)
+        levels = list(self._levels)
+        for i in range(count):
+            t = i / max(1, count - 1)
+            if self._arch:
+                envelope = 0.18 + 0.82 * math.sin(math.pi * (i + 0.5) / count)
+                level = levels[-1 - round(abs(i - (count - 1) / 2))]
+                height = self.height() * envelope * (0.32 + 0.68 * min(1.0, level))
+                top = self.height() - height
+            else:
+                level = levels[i]
+                height = 3 + (self.height() - 3) * min(1.0, level)
+                top = (self.height() - height) / 2
+            color = _mix(start, end, t)
+            if level <= 0.04:
+                # Au repos : l'arche garde ses couleurs, en sourdine. La barre du bas s'efface.
+                color = QColor(color) if self._arch else QColor(quiet)
+                color.setAlpha(70 if self._arch else 255)
+            painter.setBrush(color)
+            x = i * step + (step - width) / 2
+            painter.drawRoundedRect(QRectF(x, top, width, height), width / 2, width / 2)
+
+
+def LevelMeter() -> Waveform:  # petit indicateur du mode réduit
+    return Waveform(bars=14, height=22, bar=3)
 
 
 class ElidedLabel(QLabel):

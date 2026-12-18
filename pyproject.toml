@@ -37,7 +37,7 @@ Homepage = "https://github.com/walid-smihi/VoxBridge"
 packages = ["voxbridge", "voxbridge.ui"]
 
 [tool.setuptools.package-data]
-voxbridge = ["assets/*"]
+voxbridge = ["assets/*", "assets/fonts/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "voxbridge.__version__" }

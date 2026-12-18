@@ -13,6 +13,7 @@ VoxBridge est sous licence MIT. Il s'appuie sur les composants suivants, qui gar
 | [subword-nmt](https://github.com/rsennrich/subword-nmt), dans `voxbridge/_apply_bpe.py` | Découpage en jetons | MIT, texte dans le fichier |
 | [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) | Capture du son de Windows | MIT |
 | [python-soxr](https://github.com/dofuuz/python-soxr) | Conversion à 16 kHz | LGPL 2.1 |
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), dans `voxbridge/assets/fonts` | Police des titres et des sous-titres | SIL Open Font License 1.1, texte dans `OFL.txt` |
 | [Qt et PySide6](https://doc.qt.io/qtforpython-6/) | Interface | LGPL 3 |
 
 `tests/jfk.wav` est un extrait du discours d'investiture de John F. Kennedy (1961), dans le domaine public.

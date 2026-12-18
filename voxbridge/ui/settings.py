@@ -58,7 +58,7 @@ class SettingsDialog(QDialog):
         self.microphone.setCurrentIndex(max(0, self.microphone.findData(cfg.device_name)))
         self.microphone.currentIndexChanged.connect(lambda _: self._apply())
         self._mic_row = self._row("Micro", "Utilisé quand la source est « Micro ».", self.microphone)
-        self._section(column, "ÉCOUTE")
+        self._section(column, "Écoute")
         column.addWidget(
             self._card(self._row("Source", "Ce que VoxBridge écoute.", self.source), self._mic_row)
         )
@@ -72,7 +72,7 @@ class SettingsDialog(QDialog):
         self.translate.toggled.connect(lambda _: self._apply())
         self.original = Switch(cfg.show_original, "Afficher aussi l'anglais")
         self.original.toggled.connect(lambda _: self._apply())
-        self._section(column, "TRADUCTION")
+        self._section(column, "Traduction")
         column.addWidget(
             self._card(
                 self._row("Traduire en français", "Sinon, seul l'anglais est affiché.", self.translate),
@@ -92,7 +92,7 @@ class SettingsDialog(QDialog):
             "En mode transparent. À 0 %, seul le texte reste visible.",
             self._with_value(self.opacity, self._opacity_value),
         )
-        self._section(column, "SOUS-TITRES FLOTTANTS")
+        self._section(column, "Sous-titres flottants")
         column.addWidget(
             self._card(
                 self._row(
@@ -112,7 +112,7 @@ class SettingsDialog(QDialog):
         folder = QPushButton("Ouvrir le dossier", objectName="ghost")
         folder.setIcon(icons.icon("folder", theme.PAPER))
         folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths.data_dir()))))
-        self._section(column, "À PROPOS")
+        self._section(column, "À propos")
         column.addWidget(
             self._card(
                 self._row(
@@ -145,8 +145,9 @@ class SettingsDialog(QDialog):
 
     @staticmethod
     def _section(column: QVBoxLayout, title: str) -> None:
-        column.addSpacing(8)
+        column.addSpacing(14)
         column.addWidget(QLabel(title, objectName="section"))
+        column.addSpacing(2)
 
     @staticmethod
     def _card(*rows: QWidget) -> QFrame:

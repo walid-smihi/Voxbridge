@@ -20,6 +20,7 @@ def run() -> int:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("walid-smihi.VoxBridge")
     app = QApplication(sys.argv[:1])
     app.setStyle("Fusion")
+    theme.load_fonts()
     app.setStyleSheet(theme.STYLE)
     app.setWindowIcon(QIcon(str(paths.asset("icon.png"))))
     window = MainWindow()

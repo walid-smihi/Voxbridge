@@ -1,83 +1,110 @@
-"""Couleurs et feuille de style."""
+"""Identité visuelle : un pont entre deux langues.
 
-INK = "#0F1F26"
-PANEL = "#162B34"
-RAISED = "#1F3A45"
-LINE = "#2A4955"
-PAPER = "#F4EFE4"
-MUTED = "#93ABB4"
-AMBER = "#F5B65B"
-RED = "#FF9A85"
+L'anglais est en cyan, le français en ambre. L'onde sonore passe de l'un à l'autre.
+"""
+
+from PySide6.QtGui import QFontDatabase
+
+from .. import paths
+
+NIGHT = "#12172B"  # fond
+PANEL = "#1A2140"  # surfaces
+RAISED = "#252D55"  # boutons, champs
+LINE = "#343E6E"
+LIGHT = "#EEF0F8"  # texte
+MIST = "#98A1C4"  # texte secondaire
+ENGLISH = "#7CCFE6"
+FRENCH = "#FFC266"
+RED = "#FF8F80"
+
+DISPLAY = "Bricolage Grotesque"
+TEXT = '"Segoe UI Variable Text", "Segoe UI", "Inter"'
+
+# Anciens noms, utilisés par les composants.
+INK, PAPER, MUTED, AMBER = NIGHT, LIGHT, MIST, FRENCH
+
+
+def load_fonts() -> None:
+    for font in sorted((paths.asset("fonts")).glob("*.ttf")):
+        QFontDatabase.addApplicationFont(str(font))
+
 
 STYLE = f"""
-* {{ font-family: "Segoe UI Variable Text", "Segoe UI", "Inter"; font-size: 14px; color: {PAPER}; }}
-QMainWindow, QDialog, #root {{ background: {INK}; }}
+* {{ font-family: {TEXT}; font-size: 14px; color: {LIGHT}; }}
+QMainWindow, QDialog, #root {{ background: {NIGHT}; }}
 QLabel {{ background: transparent; }}
-QToolTip {{ background: {RAISED}; color: {PAPER}; border: 1px solid {LINE}; padding: 5px 8px; }}
+QToolTip {{ background: {RAISED}; color: {LIGHT}; border: 1px solid {LINE}; padding: 5px 8px; }}
 
-#header, #footer {{ background: {INK}; }}
-#footer {{ border-top: 1px solid {PANEL}; }}
-#brand {{ font-size: 17px; font-weight: 600; }}
-#muted {{ color: {MUTED}; }}
-#small {{ color: {MUTED}; font-size: 12px; }}
-#title {{ font-size: 26px; font-weight: 600; }}
-#emptyTitle {{ font-size: 20px; font-weight: 600; }}
-#section {{ color: {AMBER}; font-size: 12px; font-weight: 600; letter-spacing: 1px; }}
+#header, #footer {{ background: {NIGHT}; }}
+#brand {{ font-family: "{DISPLAY}"; font-size: 19px; font-weight: 700; }}
+#hero {{ font-family: "{DISPLAY}"; font-size: 34px; font-weight: 700; }}
+#title {{ font-family: "{DISPLAY}"; font-size: 28px; font-weight: 700; }}
+#section {{ font-family: "{DISPLAY}"; font-size: 17px; font-weight: 600; }}
+#muted {{ color: {MIST}; }}
+#small {{ color: {MIST}; font-size: 12px; }}
 #error {{ color: {RED}; }}
-#banner {{ background: #3A2A2A; border-radius: 10px; color: {RED}; padding: 10px 14px; }}
+#banner {{ background: #3B2433; border-radius: 12px; color: {RED}; padding: 12px 16px; }}
 
-#pill {{ background: {PANEL}; border-radius: 15px; }}
-#pill QLabel {{ color: {MUTED}; font-size: 13px; }}
+#english {{ color: {ENGLISH}; font-family: "{DISPLAY}"; font-weight: 600; font-size: 13px;
+    background: rgba(124, 207, 230, 26); border-radius: 11px; padding: 4px 12px; }}
+#french {{ color: {FRENCH}; font-family: "{DISPLAY}"; font-weight: 600; font-size: 13px;
+    background: rgba(255, 194, 102, 26); border-radius: 11px; padding: 4px 12px; }}
+#arrow {{ color: {MIST}; font-size: 16px; }}
 
-#live {{ background: {PANEL}; border-radius: 14px; border-left: 3px solid {AMBER}; }}
-#liveTag {{ color: {AMBER}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
-#liveText {{ font-size: 24px; font-weight: 500; }}
-#liveOriginal {{ color: {MUTED}; font-size: 15px; }}
-QTextEdit {{ background: {INK}; border: none; selection-background-color: {AMBER}; selection-color: {INK}; }}
+#stage {{ background: {PANEL}; border-radius: 20px; }}
+#liveTag {{ color: {FRENCH}; font-size: 12px; font-weight: 600; }}
+#liveText {{ font-family: "{DISPLAY}"; font-size: 27px; font-weight: 500; }}
+#liveOriginal {{ color: {ENGLISH}; font-size: 15px; }}
+QTextEdit {{
+    background: {NIGHT}; border: none; selection-background-color: {FRENCH}; selection-color: {NIGHT}; }}
 
-QPushButton {{ background: {RAISED}; border: 1px solid {RAISED}; border-radius: 9px; padding: 8px 14px; }}
-QPushButton:hover {{ border-color: {MUTED}; }}
-QPushButton:focus {{ border-color: {AMBER}; }}
-QPushButton:disabled {{ color: {MUTED}; background: {PANEL}; border-color: {PANEL}; }}
-#primary {{ background: {AMBER}; border-color: {AMBER}; color: {INK}; font-weight: 600; padding: 10px 22px; }}
-#primary:hover, #primary:focus {{ border-color: {PAPER}; }}
-#primary:disabled {{ background: {RAISED}; border-color: {RAISED}; color: {MUTED}; }}
-#icon {{ background: transparent; border-color: transparent; padding: 7px; border-radius: 9px; }}
+QPushButton {{ background: {RAISED}; border: 1px solid {RAISED}; border-radius: 10px; padding: 8px 14px; }}
+QPushButton:hover {{ border-color: {MIST}; }}
+QPushButton:focus {{ border-color: {FRENCH}; }}
+QPushButton:disabled {{ color: {MIST}; background: {PANEL}; border-color: {PANEL}; }}
+#primary {{ background: {FRENCH}; border: 2px solid {FRENCH}; color: {NIGHT}; border-radius: 19px;
+    min-height: 22px;
+    font-family: "{DISPLAY}"; font-size: 15px; font-weight: 700; padding: 9px 24px 9px 18px; }}
+#primary:hover {{ background: #FFD08A; border-color: #FFD08A; }}
+#primary:focus {{ border-color: {LIGHT}; }}
+#primary:disabled {{ background: {RAISED}; border-color: {RAISED}; color: {MIST}; }}
+#primary[running="true"] {{ background: transparent; color: {FRENCH}; }}
+#primary[running="true"]:hover {{ background: rgba(255, 194, 102, 30); }}
+#icon {{ background: transparent; border-color: transparent; padding: 7px; border-radius: 10px; }}
 #icon:hover {{ background: {PANEL}; }}
-#icon:focus {{ border-color: {AMBER}; }}
+#icon:focus {{ border-color: {FRENCH}; }}
 #icon:checked {{ background: {RAISED}; }}
 #icon:disabled {{ background: transparent; }}
-#ghost {{ background: transparent; border-color: {LINE}; }}
-#ghost:hover {{ border-color: {MUTED}; }}
+#ghost {{ background: transparent; border-color: {LINE}; border-radius: 15px; padding: 7px 16px 7px 12px; }}
+#ghost:hover {{ border-color: {MIST}; background: {PANEL}; }}
 
-#segment {{ background: {PANEL}; border-radius: 10px; }}
-#segment QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px;
-    padding: 6px 14px; color: {MUTED}; }}
-#segment QPushButton:checked {{ background: {RAISED}; color: {PAPER}; }}
-#segment QPushButton:hover {{ color: {PAPER}; }}
-#segment QPushButton:focus {{ border-color: {AMBER}; }}
+#segment {{ background: {PANEL}; border-radius: 19px; }}
+#segment QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 16px;
+    padding: 6px 15px; color: {MIST}; }}
+#segment QPushButton:checked {{ background: {RAISED}; color: {LIGHT}; }}
+#segment QPushButton:hover {{ color: {LIGHT}; }}
+#segment QPushButton:focus {{ border-color: {FRENCH}; }}
 #segment QPushButton:disabled {{ color: {LINE}; }}
-#segment QPushButton:checked:disabled {{ color: {MUTED}; }}
+#segment QPushButton:checked:disabled {{ color: {MIST}; }}
 
-#card {{ background: {PANEL}; border-radius: 12px; }}
+#card {{ background: {PANEL}; border-radius: 16px; }}
 
-QComboBox {{ background: {RAISED}; border: 1px solid {RAISED}; border-radius: 9px; padding: 8px 12px; }}
-QComboBox:hover {{ border-color: {MUTED}; }}
-QComboBox:focus {{ border-color: {AMBER}; }}
-QComboBox:disabled {{ color: {MUTED}; background: {PANEL}; }}
+QComboBox {{ background: {RAISED}; border: 1px solid {RAISED}; border-radius: 10px; padding: 8px 12px; }}
+QComboBox:hover {{ border-color: {MIST}; }}
+QComboBox:focus {{ border-color: {FRENCH}; }}
+QComboBox:disabled {{ color: {MIST}; background: {PANEL}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{
     background: {RAISED}; border: 1px solid {LINE}; selection-background-color: {LINE}; }}
 
 QSlider::groove:horizontal {{ height: 4px; background: {LINE}; border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: {AMBER}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {FRENCH}; border-radius: 2px; }}
 QSlider::handle:horizontal {{
-    background: {PAPER}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
-QSlider::handle:horizontal:focus {{ background: {AMBER}; }}
-QSlider:disabled {{ opacity: 0.4; }}
+    background: {LIGHT}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
+QSlider::handle:horizontal:focus {{ background: {FRENCH}; }}
 
 QProgressBar {{ background: {PANEL}; border: none; border-radius: 4px; max-height: 8px; }}
-QProgressBar::chunk {{ background: {AMBER}; border-radius: 4px; }}
+QProgressBar::chunk {{ background: {FRENCH}; border-radius: 4px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 5px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{

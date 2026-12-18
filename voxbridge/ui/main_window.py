@@ -37,7 +37,7 @@ from . import icons, theme
 from .compact import CompactWindow
 from .settings import SettingsDialog
 from .setup_page import SetupPage
-from .widgets import LevelMeter, Segmented, StatusPill, icon_button
+from .widgets import Dot, Segmented, StatusPill, Waveform, icon_button
 
 SOURCES = [("Son du PC", "Vidéos, appels, jeux : tout ce qui sort du PC"), ("Micro", "Ta voix ou la pièce")]
 
@@ -111,10 +111,10 @@ class MainWindow(QMainWindow):
     def _build_header(self) -> QWidget:
         bar = QFrame(objectName="header")
         row = QHBoxLayout(bar)
-        row.setContentsMargins(28, 16, 20, 12)
-        row.setSpacing(10)
+        row.setContentsMargins(28, 18, 20, 10)
+        row.setSpacing(12)
         logo = QLabel()
-        logo.setPixmap(_logo(26))
+        logo.setPixmap(_logo(30))
         row.addWidget(logo)
         row.addWidget(QLabel("VoxBridge", objectName="brand"))
         row.addSpacing(10)
@@ -125,7 +125,6 @@ class MainWindow(QMainWindow):
         self._compact_button = QPushButton("Mode réduit", objectName="ghost")
         self._compact_button.setIcon(icons.icon("compact", theme.PAPER))
         self._compact_button.setIconSize(QSize(18, 18))
-        self._compact_button.setStyleSheet("padding: 7px 14px 7px 11px;")
         self._compact_button.setToolTip("Sous-titres flottants par-dessus les autres fenêtres (Ctrl+M)")
         self._compact_button.clicked.connect(self._enter_compact)
         settings = icon_button("settings", "Réglages (Ctrl+,)")
@@ -137,25 +136,50 @@ class MainWindow(QMainWindow):
     def _build_empty(self) -> QWidget:
         page = QWidget()
         column = QVBoxLayout(page)
-        column.addStretch(2)
-        logo = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        logo.setPixmap(_logo(64))
-        column.addWidget(logo)
-        column.addSpacing(10)
-        column.addWidget(
-            QLabel("Prêt à écouter", objectName="emptyTitle", alignment=Qt.AlignmentFlag.AlignCenter)
-        )
-        self._empty_hint = QLabel(objectName="muted", alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
-        column.addWidget(self._empty_hint)
+        column.setSpacing(0)
         column.addStretch(3)
+        self._arch = Waveform(bars=31, arch=True, height=120, bar=7)
+        self._arch.setFixedWidth(380)
+        column.addWidget(self._arch, 0, Qt.AlignmentFlag.AlignHCenter)
+        column.addSpacing(26)
+        self._hero = QLabel("Prêt à écouter", objectName="hero", alignment=Qt.AlignmentFlag.AlignCenter)
+        column.addWidget(self._hero)
+        column.addSpacing(10)
+        self._empty_hint = QLabel(objectName="muted", alignment=Qt.AlignmentFlag.AlignCenter, wordWrap=True)
+        self._empty_hint.setMaximumWidth(500)
+        # Centré par des ressorts : un alignement direct empêcherait le retour à la ligne de grandir.
+        hint = QHBoxLayout()
+        hint.addStretch()
+        hint.addWidget(self._empty_hint, 1)
+        hint.addStretch()
+        column.addLayout(hint)
+        column.addSpacing(20)
+        languages = QHBoxLayout()
+        languages.setSpacing(10)
+        languages.addStretch()
+        languages.addWidget(QLabel("Anglais", objectName="english"))
+        self._arrow = QLabel("→", objectName="arrow")
+        self._french_chip = QLabel("Français", objectName="french")
+        languages.addWidget(self._arrow)
+        languages.addWidget(self._french_chip)
+        languages.addStretch()
+        column.addLayout(languages)
+        column.addStretch(4)
         return page
 
     def _build_live(self) -> QWidget:
-        frame = QFrame(objectName="live")
+        frame = QFrame(objectName="stage")
         column = QVBoxLayout(frame)
-        column.setContentsMargins(20, 12, 22, 16)
-        column.setSpacing(4)
-        column.addWidget(QLabel("EN DIRECT", objectName="liveTag"))
+        column.setContentsMargins(24, 16, 24, 20)
+        column.setSpacing(6)
+        tag = QHBoxLayout()
+        tag.setSpacing(8)
+        dot = Dot()
+        dot.set_color(theme.FRENCH)
+        tag.addWidget(dot)
+        tag.addWidget(QLabel("En direct", objectName="liveTag"))
+        tag.addStretch()
+        column.addLayout(tag)
         self._live_text = QLabel(objectName="liveText", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
         self._live_original = QLabel(
             objectName="liveOriginal", wordWrap=True, textFormat=Qt.TextFormat.PlainText
@@ -168,13 +192,15 @@ class MainWindow(QMainWindow):
     def _build_footer(self) -> QWidget:
         bar = QFrame(objectName="footer")
         row = QHBoxLayout(bar)
-        row.setContentsMargins(28, 14, 20, 14)
-        row.setSpacing(12)
+        row.setContentsMargins(28, 16, 20, 18)
+        row.setSpacing(16)
         self._start = QPushButton("Démarrer", objectName="primary")
         self._start.setIconSize(QSize(16, 16))
-        self._start.setMinimumWidth(136)
+        self._start.setMinimumWidth(140)
+        self._start.setCursor(Qt.CursorShape.PointingHandCursor)
         self._start.clicked.connect(self._toggle)
-        self._meter = LevelMeter()
+        self._meter = Waveform(bars=40, height=30, bar=3)
+        self._meter.setFixedWidth(200)
         self._source = Segmented(SOURCES, int(self.cfg.source == "mic"))
         self._source.changed.connect(self._source_changed)
         self._clear = icon_button("trash", "Effacer l'historique")
@@ -239,9 +265,16 @@ class MainWindow(QMainWindow):
             button.setEnabled(bool(self._captions))
         what = "le son du PC" if self.cfg.source == "loopback" else "ton micro"
         language = "traduit en français" if self.cfg.translate else "en anglais"
+        listening = self._pipeline is not None
+        self._hero.setText("À l'écoute" if listening else "Prêt à écouter")
         self._empty_hint.setText(
-            f"Clique sur Démarrer : VoxBridge écoute {what} et affiche ce qui est dit, {language}."
+            f"En attente de parole sur {what}."
+            if listening
+            else f"Lance une vidéo, un appel ou un stream, puis Démarrer. VoxBridge écoute {what} "
+            f"et affiche ce qui est dit, {language}."
         )
+        self._arrow.setVisible(self.cfg.translate)
+        self._french_chip.setVisible(self.cfg.translate)
         self._body.setCurrentIndex(1 if self._captions else 0)
         if self._settings:
             self._settings.set_running(not idle)
@@ -287,7 +320,12 @@ class MainWindow(QMainWindow):
 
     def _set_running(self, running: bool) -> None:
         self._start.setText("Arrêter" if running else "Démarrer")
-        self._start.setIcon(icons.icon("stop" if running else "play", theme.INK))
+        self._start.setIcon(
+            icons.icon("stop" if running else "play", theme.FRENCH if running else theme.NIGHT)
+        )
+        self._start.setProperty("running", running)
+        self._start.style().unpolish(self._start)
+        self._start.style().polish(self._start)
         self._compact.set_running(running)
         self._compact.set_text("", "")
 
@@ -305,6 +343,8 @@ class MainWindow(QMainWindow):
             case "level":
                 self._meter.set_level(event.value)
                 self._compact.set_level(event.value)
+                if self._body.currentIndex() == 0:
+                    self._arch.set_level(event.value)
             case "partial":
                 self._show_live(event.text, event.translation)
             case "caption":
@@ -322,6 +362,7 @@ class MainWindow(QMainWindow):
             case "stopped":
                 self._pipeline = None
                 self._meter.clear()
+                self._arch.clear()
                 self._compact.clear_level()
                 self._live.hide()
                 self._set_running(False)
@@ -352,9 +393,9 @@ class MainWindow(QMainWindow):
         original = text if translation and self.cfg.show_original else ""
         cursor = QTextCursor(self._history.document())
         cursor.movePosition(QTextCursor.MoveOperation.End)
-        self._line(cursor, time, translation or text, theme.PAPER, 17, space=3 if original else 18)
+        self._line(cursor, time, translation or text, theme.LIGHT, 17, space=3 if original else 20)
         if original:
-            self._line(cursor, "", original, theme.MUTED, 14, space=18)
+            self._line(cursor, "", original, theme.ENGLISH, 14, space=20)
 
     def _line(self, cursor: QTextCursor, time: str, text: str, color: str, size: int, space: int) -> None:
         """Une ligne avec l'heure en marge et le texte aligné sur une colonne."""
@@ -367,10 +408,13 @@ class MainWindow(QMainWindow):
             cursor.setBlockFormat(block)
         else:
             cursor.insertBlock(block)
-        for content, content_color, content_size in ((f"{time}\t", theme.MUTED, 12), (text, color, size)):
+        for content, content_color, content_size in ((f"{time}\t", theme.MIST, 12), (text, color, size)):
             style = QTextCharFormat()
             style.setForeground(QColor(content_color))
             style.setProperty(QTextFormat.Property.FontPixelSize, content_size)
+            if content_size >= 17:  # phrase principale : police d'affichage
+                style.setFontFamilies([theme.DISPLAY])
+                style.setFontWeight(500)
             cursor.insertText(content, style)
 
     def _follow(self, _minimum: int, maximum: int) -> None:
