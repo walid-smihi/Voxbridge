@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voxbridge"
+description = "Sous-titres en direct et traduction anglais vers français, en local sur Windows"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+authors = [{ name = "Walid Smihi" }]
+requires-python = ">=3.10.12"
+dynamic = ["version"]
+dependencies = [
+    "ctranslate2>=4.5,<5",
+    "numpy>=1.26",
+    "PyAudioWPatch>=0.2.12.6; sys_platform == 'win32'",
+    "PySide6-Essentials>=6.7",
+    "sacremoses>=0.1",
+    "sentencepiece>=0.2",
+    "sherpa-onnx>=1.13.4",
+    "soxr>=0.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9"]
+build = ["pyinstaller>=6.10"]
+
+[project.scripts]
+voxbridge = "voxbridge.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/walid-smihi/VoxBridge"
+
+[tool.setuptools]
+packages = ["voxbridge", "voxbridge.ui"]
+
+[tool.setuptools.package-data]
+voxbridge = ["assets/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "voxbridge.__version__" }
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["voxbridge/_apply_bpe.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM105"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,80 @@
+name: Release
+
+# Un tag vX.Y.Z publie une release. Un lancement manuel construit et teste sans publier.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Vérifier que le tag correspond à la version
+        if: github.ref_type == 'tag'
+        run: |
+          $version = python -c "import voxbridge; print(voxbridge.__version__)"
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }}, version $version" }
+
+      - name: Construire
+        run: |
+          pip install ".[build]"
+          if ($LASTEXITCODE) { exit 1 }
+          pyinstaller packaging/voxbridge.spec
+
+      - name: Tester l'exécutable avec les vrais modèles
+        timeout-minutes: 20
+        env:
+          VOXBRIDGE_HOME: ${{ runner.temp }}\voxbridge
+        run: |
+          function Run([string[]]$Arguments) {
+            $process = Start-Process dist\VoxBridge\VoxBridge.exe $Arguments -Wait -PassThru
+            if ($process.ExitCode) {
+              Get-Content "$env:VOXBRIDGE_HOME\voxbridge.log"
+              throw "Échec : $Arguments"
+            }
+          }
+          Run setup
+          Run file, tests\jfk.wav, --output, result.txt
+          $result = Get-Content result.txt -Raw -Encoding utf8
+          $result
+          foreach ($expected in "your country", "pays") {
+            if ($result -notmatch $expected) { throw "« $expected » absent du résultat" }
+          }
+
+      - name: Archiver
+        run: |
+          Copy-Item LICENSE, THIRD_PARTY.md dist\VoxBridge
+          Compress-Archive dist\VoxBridge VoxBridge-windows-x64.zip
+          $hash = (Get-FileHash VoxBridge-windows-x64.zip).Hash.ToLower()
+          "$hash  VoxBridge-windows-x64.zip" | Set-Content VoxBridge-windows-x64.zip.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VoxBridge-windows-x64
+          path: VoxBridge-windows-x64.zip*
+
+      - name: Publier
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $text = Get-Content CHANGELOG.md -Raw -Encoding utf8
+          $pattern = "(?s)## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=\n## \[|\z)"
+          $notes = [regex]::Match($text, $pattern).Groups[1].Value.Trim()
+          if (-not $notes) { throw "Pas de section $version dans CHANGELOG.md" }
+          $notes | Set-Content notes.md -Encoding utf8
+          gh release create "${{ github.ref_name }}" (Get-Item VoxBridge-windows-x64.zip*) `
+            --title "VoxBridge $version" --notes-file notes.md --verify-tag

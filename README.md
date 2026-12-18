@@ -1,151 +1,94 @@
-# VoxBridge
+<p align="center"><img src="voxbridge/assets/icon.png" width="88" alt=""></p>
+<h1 align="center">VoxBridge</h1>
+<p align="center">Sous-titre et traduit en français l'anglais qui sort de ton PC, en direct et sans Internet.</p>
+<p align="center">
+  <a href="https://github.com/walid-smihi/VoxBridge/releases/latest"><img src="https://img.shields.io/github/v/release/walid-smihi/VoxBridge?label=version" alt="Dernière version"></a>
+  <a href="https://github.com/walid-smihi/VoxBridge/actions/workflows/ci.yml"><img src="https://github.com/walid-smihi/VoxBridge/actions/workflows/ci.yml/badge.svg" alt="État des tests"></a>
+</p>
 
-VoxBridge est une application Python de transcription audio en direct (anglais) avec option de traduction vers le francais, basee sur `whisper.cpp`.
+![Fenêtre de VoxBridge avec l'historique traduit et la phrase en cours](docs/main.png)
 
-## Ce que fait le projet
+Vidéo, appel, stream, jeu : VoxBridge écoute la sortie audio de Windows, quelle que soit l'application. Le texte apparaît pendant que la personne parle. Le son est traité sur ton PC et n'est envoyé nulle part.
 
-- Capture audio (micro/peripherique ou loopback Windows)
-- Segmentation audio automatique
-- Transcription via `whisper-cli`
-- Traduction EN -> FR (optionnelle)
-- Interface desktop (Tkinter) + scripts CLI
+## Installer
 
-## Structure du projet
+1. Télécharge `VoxBridge-windows-x64.zip` depuis la [dernière version](https://github.com/walid-smihi/VoxBridge/releases/latest).
+2. Décompresse l'archive et lance `VoxBridge.exe`.
+3. Au premier lancement, clique sur **Télécharger** pour récupérer les modèles (environ 560 Mo).
 
-- `app_gui.py` : lance l'interface desktop
-- `app/` : logique coeur + config + UI
-- `transcriptor.py` : mode CLI transcription
-- `traductor.py` : mode CLI transcription + traduction
-- `install_deps.ps1` : installe les dependances Python
-- `install_whisper.ps1` : telecharge/prepare `whisper.cpp` + modele
+Il faut Windows 10 ou 11 en 64 bits et environ 1,5 Go de mémoire libre. Aucune carte graphique n'est nécessaire.
 
-## Important: whisper.cpp n'est pas inclus
+L'exécutable n'est pas signé : Windows peut afficher un avertissement SmartScreen. Le fichier `.sha256` de la release permet de vérifier l'archive.
 
-Le dossier `whisper.cpp` n'est pas versionne dans ce repository.
+## Utiliser
 
-Tu dois le recuperer localement depuis:
+Choisis **Son du PC** ou **Micro**, puis **Démarrer**.
 
-- https://github.com/ggml-org/whisper.cpp
+**Sous-titres flottants** affiche le texte par-dessus les autres fenêtres. Glisse le bandeau pour le déplacer, utilise la molette pour changer la taille du texte et double-clique pour le fermer.
 
-Le plus simple est d'utiliser le script fourni dans ce projet (voir section installation).
+![Bandeau de sous-titres flottants](docs/overlay.png)
 
-## Prerequis
-
-- Windows
-- Python 3.10+
-- `ffmpeg` disponible dans le `PATH`
-- Git (optionnel, requis seulement pour `install_whisper.ps1`)
-- CMake
-
-## Installation rapide
-
-### 1) Installer les dependances Python
+En ligne de commande, depuis les sources :
 
 ```powershell
-.\install_deps.ps1
+voxbridge listen                      # son du PC
+voxbridge listen --mic                # micro par défaut
+voxbridge listen --no-translation     # anglais seulement
+voxbridge file reunion.wav            # fichier WAV 16 bits
 ```
 
-Avec support loopback Windows (capture de la sortie casque/speakers):
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    A[Son de Windows<br>WASAPI] -->|file d'attente| B[Nemotron Streaming<br>anglais, mot par mot]
+    B --> C[Découpage<br>en sous-titres]
+    C --> D[Argos / CTranslate2<br>anglais vers français]
+    D --> E[Fenêtre et<br>bandeau flottant]
+```
+
+- **La capture ne s'arrête jamais.** Elle a son propre thread et remplit une file d'attente. Si le calcul prend du retard, il le rattrape sans perdre de son.
+- **L'audio n'est jamais découpé.** Le modèle reçoit un flux continu et garde son contexte. Seul le texte est coupé en phrases. Couper l'audio à chaque pause faisait disparaître des mots au début des phrases.
+- **Le silence est reconstitué.** Windows n'envoie aucune donnée quand rien ne joue. Sans ce silence, la dernière phrase resterait bloquée dans le modèle.
+
+### Mesures
+
+Même enregistrement de 36 secondes joué en temps réel sur une machine virtuelle à 2 cœurs, sans carte graphique :
+
+| | 0.1 (Whisper small) | 1.0 (Nemotron) |
+| --- | --- | --- |
+| Son perdu | 22 s | 0 s |
+| Premier texte affiché après le début de l'écoute | 7,7 s | 1,6 s |
+
+Avec un modèle Whisper plus petit ou une carte graphique, la version 0.1 perdait moins de son, mais elle en perdait toujours pendant le calcul.
+
+## Limites
+
+- Anglais vers français uniquement.
+- La traduction se fait phrase par phrase, sans le contexte de la conversation. Les expressions idiomatiques passent mal.
+- Les voix qui se chevauchent sont mélangées dans le même sous-titre.
+
+## En cas de problème
+
+- **Les barres de niveau restent plates :** aucun son n'arrive. Vérifie que la lecture sort bien sur la sortie par défaut de Windows.
+- **Le bas de la fenêtre indique du retard :** le processeur est trop chargé. Le texte arrive plus tard, mais rien n'est perdu.
+- **Autre chose :** joins `%LOCALAPPDATA%\VoxBridge\voxbridge.log` à un [ticket](https://github.com/walid-smihi/VoxBridge/issues). Ce journal ne contient pas ce qui est dit.
+
+## Développer
 
 ```powershell
-.\install_deps.ps1 -WithLoopback
+git clone https://github.com/walid-smihi/VoxBridge
+cd VoxBridge
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[dev]"
+voxbridge setup     # télécharge les modèles
+voxbridge           # ouvre la fenêtre
+pytest
 ```
 
-### 2) Installer whisper.cpp + un modele
-
-CPU:
-
-```powershell
-.\install_whisper.ps1 -Model tiny.en
-```
-
-CUDA (si GPU compatible):
-
-```powershell
-.\install_whisper.ps1 -Model tiny.en -BuildCuda
-```
-
-## Emplacements attendus en local
-
-Apres installation, tu dois avoir au minimum:
-
-- `./whisper.cpp/`
-- `./whisper.cpp/models/ggml-tiny.en.bin` (ou autre modele `.bin`)
-- `./whisper.cpp/build/bin/Release/whisper-cli.exe` (CPU)
-  ou `./whisper.cpp/build-cuda/bin/Release/whisper-cli.exe` (CUDA)
-
-## Modeles Whisper (ggml)
-
-Sources utiles:
-
-- https://github.com/ggml-org/whisper.cpp/tree/master/models
-- https://huggingface.co/ggerganov/whisper.cpp/tree/main
-
-Modeles courants:
-
-- `tiny` / `tiny.en`: tres rapide, precision plus faible
-- `base` / `base.en`: bon compromis
-- `small` / `small.en`: plus precis, plus lourd
-- `medium` / `medium.en`: encore plus precis, tres lourd
-- `large-*`: precision max, tres lourd/lent
-
-Notes:
-
-- suffixe `.en` = optimise anglais uniquement
-- suffixe `-q*` = quantifie (plus leger, precision parfois legerement reduite)
-
-## Utilisation
-
-### Interface desktop
-
-```powershell
-python .\app_gui.py
-```
-
-Fonctions principales:
-
-- choix du modele
-- transcription ou traduction
-- source audio (`loopback` ou `device`)
-- choix du peripherique quand `source=device`
-- option GPU (active/desactive)
-- sauvegarde locale des preferences (`app_config.json`)
-
-### CLI transcription
-
-```powershell
-python .\transcriptor.py
-python .\transcriptor.py --minimal
-python .\transcriptor.py --list-devices
-python .\transcriptor.py --loopback
-```
-
-#### CLI transcription + traduction
-
-```powershell
-python .\traductor.py
-python .\traductor.py --minimal
-python .\traductor.py --list-devices
-python .\traductor.py --loopback
-```
-
-## Comportement si des elements manquent
-
-- Si `whisper-cli.exe` est absent: le script s'arrete avec un message explicite
-- Si aucun modele `.bin` n'est trouve dans `whisper.cpp/models/`: le script s'arrete avec message explicite
-- Dans la GUI: le bouton Start affiche une erreur et ne demarre pas le worker
-
-## Fichiers locaux generes
-
-- `logs.txt`
-- `temp_audio.wav`
-- `temp_audio_16k.wav`
-- `app_config.json`
-
-Ces fichiers sont ignores par Git via `.gitignore`.
+Pour publier une version : mettre à jour `voxbridge/__init__.py` et `CHANGELOG.md`, puis pousser un tag `vX.Y.Z`. GitHub Actions construit l'exécutable, lui fait transcrire et traduire un vrai enregistrement, et ne publie la release que si le résultat est correct.
 
 ## Licence
 
-MIT (voir `LICENSE`).
-
-
+[MIT](LICENSE). Les modèles et bibliothèques ont leurs propres licences, listées dans [THIRD_PARTY.md](THIRD_PARTY.md).

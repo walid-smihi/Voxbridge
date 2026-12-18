@@ -1,0 +1,152 @@
+"""Chaîne complète : capture -> reconnaissance -> découpage -> traduction.
+
+La capture tourne dans le thread de PortAudio et remplit une file. Le calcul se
+fait ici, dans un autre thread : même en retard, il ne fait perdre aucun son.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import queue
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from .audio import SAMPLE_RATE, AudioError, Capture
+from .captions import CaptionSplitter
+from .config import Config
+from .recognizer import Recognizer, RecognizerError
+from .translate import TranslationError, Translator
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str  # loading | listening | partial | caption | level | delay | error | stopped
+    text: str = ""
+    translation: str = ""
+    value: float = 0.0
+
+
+class Pipeline:
+    SILENCE_AFTER = 0.2  # sans bloc audio pendant ce délai, on considère que c'est un silence
+    RECONNECT = 6.0
+    IDLE_REOPEN = 5.0
+    MAX_DELAY = 1.5  # au-delà, on ne traduit plus les phrases en cours pour rattraper
+    RESET_AFTER = 600.0
+
+    def __init__(self, config: Config, emit: Callable[[Event], None], capture=None) -> None:
+        self._config = config
+        self._emit = emit
+        self._capture = capture or Capture(config.source, config.device_name)
+        self._splitter = CaptionSplitter()
+        self._translator: Translator | None = None
+        self._partial = ""
+        self._idle = 0.0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="pipeline", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def join(self, timeout: float | None = None) -> None:
+        self._thread.join(timeout)
+
+    def _run(self) -> None:
+        try:
+            self._emit(Event("loading"))
+            if self._config.translate:
+                self._translator = Translator()
+            recognizer = Recognizer()
+            if not self._stop.is_set():
+                self._emit(Event("listening", self._capture.start()))
+                self._listen(recognizer)
+        except (AudioError, RecognizerError, TranslationError) as exc:
+            log.error("%s", exc)
+            self._emit(Event("error", str(exc)))
+        except Exception as exc:
+            log.exception("Erreur inattendue")
+            self._emit(Event("error", f"Erreur inattendue : {exc}"))
+        finally:
+            self._capture.stop()
+            self._emit(Event("stopped"))
+
+    def _listen(self, recognizer: Recognizer) -> None:
+        text, quiet, elapsed = "", 0.0, 0.0
+        while not self._stop.is_set():
+            block = self._next_block()
+            duration = len(block) / SAMPLE_RATE
+            elapsed += duration
+            self._emit(Event("level", value=float(np.abs(block).max(initial=0.0))))
+
+            updated = recognizer.feed(block)
+            quiet = 0.0 if updated != text else quiet + duration
+            text = updated
+            self._publish(text, quiet)
+
+            if elapsed > self.RESET_AFTER and quiet > 5.0:
+                recognizer.reset()
+                self._splitter.reset()
+                text, elapsed = "", 0.0
+
+        while not self._capture.blocks.empty():
+            recognizer.feed(self._capture.blocks.get())
+        self._publish(recognizer.finish(), math.inf)
+
+    def _next_block(self) -> np.ndarray:
+        blocks = self._capture.blocks
+        try:
+            first = blocks.get(timeout=self.SILENCE_AFTER)
+        except queue.Empty:
+            self._idle += self.SILENCE_AFTER
+            if not self._capture.is_active() or self._idle >= self.IDLE_REOPEN:
+                self._reopen()
+            # Windows n'envoie rien quand le PC est muet. Ce silence de remplacement
+            # permet au modèle de rendre les derniers mots.
+            return np.zeros(int(SAMPLE_RATE * self.SILENCE_AFTER), dtype=np.float32)
+        self._idle = 0.0
+        waiting = [first]
+        while len(waiting) < 20 and not blocks.empty():
+            waiting.append(blocks.get())
+        return np.concatenate(waiting)
+
+    def _reopen(self) -> None:
+        """Reprend sur la sortie audio actuelle.
+
+        Utile si le casque est débranché, mais aussi si le son a basculé vers une
+        autre sortie : l'ancienne reste alors ouverte et muette, sans erreur.
+        """
+        self._idle = 0.0
+        deadline = time.monotonic() + self.RECONNECT
+        while True:
+            self._capture.stop()
+            try:
+                self._emit(Event("listening", self._capture.start()))
+                return
+            except AudioError:
+                if time.monotonic() > deadline or self._stop.wait(0.5):
+                    raise
+
+    def _publish(self, text: str, quiet: float) -> None:
+        finished, partial = self._splitter.feed(text, quiet)
+        for caption in finished:
+            self._emit(Event("caption", caption, self._translate(caption)))
+        if finished or partial != self._partial:
+            delay = self._capture.blocks.qsize() * Capture.BLOCK_SECONDS
+            self._emit(Event("delay", value=delay))
+            # Le dernier mot est peut-être incomplet (« Americ » puis « Americans »).
+            stable = partial.rpartition(" ")[0]
+            translation = self._translate(stable) if stable and delay < self.MAX_DELAY else ""
+            self._emit(Event("partial", partial, translation))
+        self._partial = partial
+
+    def _translate(self, text: str) -> str:
+        return self._translator(text) if self._translator else ""
