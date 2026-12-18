@@ -59,3 +59,11 @@ def test_failures_leave_the_existing_install_alone(server, home):
         with pytest.raises(downloads.DownloadError):
             downloads.install(broken, lambda *_: None)
     assert (target / "data.txt").read_text() == "ancien"
+
+
+def test_tar_without_data_filter(server, home, monkeypatch):
+    monkeypatch.delattr(downloads.tarfile, "data_filter")
+    _, url = server
+    target = home / "installed"
+    downloads.install(package(url + "pack.tar.bz2", target), lambda *_: None)
+    assert (target / "data.txt").read_text() == "ok"

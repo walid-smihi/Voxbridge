@@ -70,7 +70,7 @@ def install(package: Package, progress: Progress) -> None:
                     file.extractall(content)
             else:
                 with tarfile.open(archive) as file:
-                    file.extractall(content, filter="data")
+                    _extract_tar(file, content)
             root = next(path for path in content.iterdir() if path.is_dir())
             shutil.rmtree(target, ignore_errors=True)
             root.replace(target)
@@ -78,6 +78,18 @@ def install(package: Package, progress: Progress) -> None:
             raise DownloadError(f"Installation impossible ({exc}).") from exc
     if not package.is_installed():
         raise DownloadError(f"Contenu inattendu pour « {package.label} ».")
+
+
+def _extract_tar(file: tarfile.TarFile, folder: Path) -> None:
+    if hasattr(tarfile, "data_filter"):
+        file.extractall(folder, filter="data")
+        return
+    # Python 3.10.11 et avant : on refuse soi-même les chemins qui sortent du dossier.
+    root = folder.resolve()
+    for member in file.getmembers():
+        if not (member.isfile() or member.isdir()) or not (root / member.name).resolve().is_relative_to(root):
+            raise DownloadError(f"Archive suspecte : {member.name}")
+    file.extractall(folder)
 
 
 def _fetch(package: Package, archive: Path, progress: Progress) -> None:
