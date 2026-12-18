@@ -19,6 +19,7 @@ import numpy as np
 from .audio import SAMPLE_RATE, AudioError, Capture
 from .captions import CaptionSplitter
 from .config import Config
+from .livetext import LiveTranslation, clean, settled
 from .recognizer import Recognizer, RecognizerError
 from .translate import TranslationError, Translator
 
@@ -45,7 +46,7 @@ class Pipeline:
         self._emit = emit
         self._capture = capture or Capture(config.source, config.device_name)
         self._splitter = CaptionSplitter()
-        self._translator: Translator | None = None
+        self._live: LiveTranslation | None = None
         self._partial = ""
         self._idle = 0.0
         self._stop = threading.Event()
@@ -64,7 +65,7 @@ class Pipeline:
         try:
             self._emit(Event("loading"))
             if self._config.translate:
-                self._translator = Translator()
+                self._live = LiveTranslation(Translator())
             recognizer = Recognizer()
             if not self._stop.is_set():
                 self._emit(Event("listening", self._capture.start()))
@@ -95,6 +96,8 @@ class Pipeline:
             if elapsed > self.RESET_AFTER and quiet > 5.0:
                 recognizer.reset()
                 self._splitter.reset()
+                if self._live:
+                    self._live.reset()
                 text, elapsed = "", 0.0
 
         while not self._capture.blocks.empty():
@@ -138,15 +141,19 @@ class Pipeline:
     def _publish(self, text: str, quiet: float) -> None:
         finished, partial = self._splitter.feed(text, quiet)
         for caption in finished:
-            self._emit(Event("caption", caption, self._translate(caption)))
-        if finished or partial != self._partial:
+            english = clean(caption)
+            if english:
+                french = self._live.finish(english) if self._live else ""
+                self._emit(Event("caption", english, french))
+            elif self._live:
+                self._live.reset()
+        english = clean(settled(partial, quiet))
+        if finished or english != self._partial:
             delay = self._capture.blocks.qsize() * Capture.BLOCK_SECONDS
             self._emit(Event("delay", value=delay))
-            # Le dernier mot est peut-être incomplet (« Americ » puis « Americans »).
-            stable = partial.rpartition(" ")[0]
-            translation = self._translate(stable) if stable and delay < self.MAX_DELAY else ""
-            self._emit(Event("partial", partial, translation))
-        self._partial = partial
-
-    def _translate(self, text: str) -> str:
-        return self._translator(text) if self._translator else ""
+            french = ""
+            if self._live:
+                # En retard, on attend la fin de la phrase pour traduire : c'est moins de calcul.
+                french = self._live.update(english) if delay < self.MAX_DELAY else self._live.text
+            self._emit(Event("partial", english, french))
+        self._partial = english

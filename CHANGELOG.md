@@ -2,6 +2,12 @@
 
 ## [1.0.1] - 2026-12-18
 
+### Modifié
+
+- La traduction en direct avance par morceaux de phrase, traduits une seule fois. Le français ne fait plus que s'allonger, au lieu d'être réécrit à chaque mot.
+- Les hésitations (« uh », « um »), les faux départs et les répétitions accidentelles (« I I think ») sont retirés. Les répétitions voulues (« very very », « no, no, no », « Run! Run! ») sont gardées.
+- Le dernier mot n'apparaît qu'une fois complet.
+
 ### Corrigé
 
 - Mode réduit : à la première ouverture, les sous-titres flottants s'affichaient écrasés sur 120 pixels de large, avec un mot par ligne.

@@ -379,13 +379,14 @@ class MainWindow(QMainWindow):
     # Affichage
 
     def _show_live(self, text: str, translation: str) -> None:
-        # La traduction peut manquer sur les premiers mots : on garde l'anglais en attendant.
-        main = translation or text
-        self._live_text.setText(main)
-        original = text if translation and self.cfg.show_original else ""
+        # Le français arrive par propositions : en attendant la première, on n'affiche pas
+        # l'anglais à sa place, sinon la ligne changerait de langue sous les yeux.
+        main = translation if self.cfg.translate else text
+        self._live_text.setText(main or "…")
+        original = text if self.cfg.translate and self.cfg.show_original else ""
         self._live_original.setText(original)
         self._live_original.setVisible(bool(original))
-        self._live.setVisible(bool(main))
+        self._live.setVisible(bool(text))
         self._update_compact(main)
 
     def _append(self, caption: tuple[str, str, str]) -> None:

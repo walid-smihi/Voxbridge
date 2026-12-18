@@ -82,6 +82,7 @@ def _file(args) -> int:
     """Transcrit un WAV. La CI s'en sert pour tester l'exécutable avant publication."""
     from .audio import Converter
     from .captions import CaptionSplitter
+    from .livetext import clean
     from .recognizer import Recognizer
     from .translate import Translator
 
@@ -95,6 +96,7 @@ def _file(args) -> int:
         while data := wav.readframes(wav.getframerate()):
             recognizer.feed(convert(data))
     captions, _ = splitter.feed(recognizer.finish(), quiet=math.inf)
+    captions = [english for english in map(clean, captions) if english]
     if translate:
         captions = [f"{translate(caption)}\n  {caption}" for caption in captions]
     output = "\n".join(captions) + "\n"

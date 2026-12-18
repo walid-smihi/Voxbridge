@@ -55,6 +55,7 @@ flowchart LR
 
 - **La capture ne s'arrête jamais.** Elle a son propre thread et remplit une file d'attente. Si le calcul prend du retard, il le rattrape sans perdre de son.
 - **L'audio n'est jamais découpé.** Le modèle reçoit un flux continu et garde son contexte. Seul le texte est coupé en phrases. Couper l'audio à chaque pause faisait disparaître des mots au début des phrases.
+- **Le texte ne se réécrit pas.** La traduction avance par morceaux de phrase, chacun traduit une seule fois, et les bégaiements sont retirés avant l'affichage.
 - **Le silence est reconstitué.** Windows n'envoie aucune donnée quand rien ne joue. Sans ce silence, la dernière phrase resterait bloquée dans le modèle.
 
 ### Mesures
@@ -71,7 +72,7 @@ Avec un modèle Whisper plus petit ou une carte graphique, la version 0.1 perdai
 ## Limites
 
 - Anglais vers français uniquement.
-- La traduction se fait phrase par phrase, sans le contexte de la conversation. Les expressions idiomatiques passent mal.
+- La traduction se fait par morceaux de phrase, sans le contexte de la conversation. Les expressions idiomatiques passent mal.
 - Les voix qui se chevauchent sont mélangées dans le même sous-titre.
 
 ## En cas de problème

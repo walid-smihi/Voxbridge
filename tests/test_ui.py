@@ -72,9 +72,9 @@ def test_compact_hugs_the_text_and_grows_upwards(window):
     compact = window._compact
     compact._running = True
     compact._controls.hide()
-    window._handle(Event("partial", "Oui"))
+    window._handle(Event("partial", "Yes", "Oui"))
     short, bottom = compact.width(), compact.geometry().bottom()
-    window._handle(Event("partial", "Une phrase bien plus longue " * 12))
+    window._handle(Event("partial", "A much longer sentence " * 12, "Une phrase bien plus longue " * 12))
     assert compact.width() > short
     assert compact.width() <= compact._max_width
     assert compact.geometry().bottom() == bottom
@@ -99,3 +99,11 @@ def test_compact_has_its_full_width_on_first_display(window):
     compact = window._compact
     assert compact.width() >= compact.MIN_WIDTH
     assert compact.height() < 120  # une seule ligne : rien n'est replié mot par mot
+
+
+def test_live_line_never_switches_language(window):
+    window._handle(Event("partial", "So the first", ""))
+    assert window._live_text.text() == "…"
+    assert window._live_original.text() == "So the first"
+    window._handle(Event("partial", "So the first thing, the", "Donc la première chose,"))
+    assert window._live_text.text() == "Donc la première chose,"
