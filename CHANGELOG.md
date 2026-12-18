@@ -1,5 +1,11 @@
 # Journal des versions
 
+## [1.0.1] - 2026-12-18
+
+### Corrigé
+
+- Mode réduit : à la première ouverture, les sous-titres flottants s'affichaient écrasés sur 120 pixels de large, avec un mot par ligne.
+
 ## [1.0.0] - 2026-12-18
 
 Réécriture complète. La version précédente cessait d'écouter pendant que Whisper calculait, et perdait donc une partie de ce qui était dit.

@@ -218,9 +218,12 @@ class CompactWindow(QWidget):
         self._fit(bottom)
 
     def _text_width(self) -> int:
-        widths = [self._controls.sizeHint().width() if self._controls.isVisible() else 0]
+        # isHidden et non isVisible : avant le premier affichage, tout est « invisible »
+        # et la fenêtre se réduisait à sa largeur minimale.
+        widths = [self._controls.sizeHint().width() if not self._controls.isHidden() else 0]
         for label in (self._previous, self._current):
-            if label.isVisible():
+            label.ensurePolished()  # applique la taille de police avant de mesurer
+            if not label.isHidden():
                 lines = label.text().splitlines() or [""]
                 widths.append(max(label.fontMetrics().horizontalAdvance(line) for line in lines) + 4)
         left, _, right, _ = self.MARGINS
@@ -232,12 +235,16 @@ class CompactWindow(QWidget):
         if not self._center_x:
             self._center_x = self.geometry().center().x()
         width = max(
-            self.MIN_WIDTH if self._controls.isVisible() else 120, min(self._max_width, self._text_width())
+            self.MIN_WIDTH if not self._controls.isHidden() else 160, min(self._max_width, self._text_width())
         )
         self.setFixedWidth(width)
         height = max(self.layout().heightForWidth(width), self.layout().minimumSize().height())
         self.setFixedHeight(height)
         self.move(self._center_x - width // 2, bottom - height + 1)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self._fit)  # les polices sont alors chargées pour de bon
 
     def _remember(self) -> None:
         self.cfg.compact_geometry = [self._center_x, self.geometry().bottom(), self._max_width]

@@ -90,3 +90,12 @@ def test_transparent_mode_and_settings_stay_in_sync(window):
     window._settings.transparent.click()
     assert window._compact._current.graphicsEffect() is None
     assert config.load().compact_transparent is False
+
+
+def test_compact_has_its_full_width_on_first_display(window):
+    # Avant le correctif, la largeur était mesurée fenêtre cachée : 120 px, texte écrasé.
+    window._enter_compact()
+    QApplication.processEvents()
+    compact = window._compact
+    assert compact.width() >= compact.MIN_WIDTH
+    assert compact.height() < 120  # une seule ligne : rien n'est replié mot par mot
