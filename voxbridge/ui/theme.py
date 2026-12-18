@@ -66,7 +66,7 @@ QPushButton:disabled {{ color: {MIST}; background: {PANEL}; border-color: {PANEL
     min-height: 22px;
     font-family: "{DISPLAY}"; font-size: 15px; font-weight: 700; padding: 9px 24px 9px 18px; }}
 #primary:hover {{ background: #FFD08A; border-color: #FFD08A; }}
-#primary:focus {{ border-color: {LIGHT}; }}
+#primary:focus {{ border-color: #FFE0AD; }}
 #primary:disabled {{ background: {RAISED}; border-color: {RAISED}; color: {MIST}; }}
 #primary[running="true"] {{ background: transparent; color: {FRENCH}; }}
 #primary[running="true"]:hover {{ background: rgba(255, 194, 102, 30); }}
@@ -75,6 +75,9 @@ QPushButton:disabled {{ color: {MIST}; background: {PANEL}; border-color: {PANEL
 #icon:focus {{ border-color: {FRENCH}; }}
 #icon:checked {{ background: {RAISED}; }}
 #icon:disabled {{ background: transparent; }}
+#quiet {{ background: transparent; border-color: transparent; color: {MIST}; border-radius: 15px; }}
+#quiet:hover {{ color: {LIGHT}; border-color: {LINE}; }}
+#quiet:focus {{ border-color: {FRENCH}; }}
 #ghost {{ background: transparent; border-color: {LINE}; border-radius: 15px; padding: 7px 16px 7px 12px; }}
 #ghost:hover {{ border-color: {MIST}; background: {PANEL}; }}
 

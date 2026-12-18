@@ -353,7 +353,7 @@ class MainWindow(QMainWindow):
                 self._refresh_controls()
                 self._update_compact()
             case "delay":
-                late = f" · {event.value:.0f} s de retard" if event.value >= 2 else ""
+                late = f", {event.value:.0f} s de retard" if event.value >= 2 else ""
                 self._set_status("live", f"Écoute : {self._device}{late}")
             case "error":
                 self._error.setText(event.text)

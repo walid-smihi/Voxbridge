@@ -44,6 +44,12 @@ class Waveform(QWidget):
         self._arch = arch
         self._bar = bar
         self._levels: deque[float] = deque([0.0] * bars, maxlen=bars)
+        self._progress: float | None = None
+
+    def set_progress(self, fraction: float | None) -> None:
+        """Arche statique qui se colore de gauche à droite, comme un pont qu'on termine."""
+        self._progress = fraction
+        self.update()
 
     def set_level(self, peak: float) -> None:
         # Échelle en décibels, de -50 dB à 0 dB.
@@ -68,6 +74,8 @@ class Waveform(QWidget):
             if self._arch:
                 envelope = 0.18 + 0.82 * math.sin(math.pi * (i + 0.5) / count)
                 level = levels[-1 - round(abs(i - (count - 1) / 2))]
+                if self._progress is not None:
+                    level = 1.0 if (i + 1) / count <= self._progress else 0.0
                 height = self.height() * envelope * (0.32 + 0.68 * min(1.0, level))
                 top = self.height() - height
             else:
