@@ -1,10 +1,16 @@
 name: Release
 
-# Un tag vX.Y.Z publie une release. Un lancement manuel construit et teste sans publier.
+# Un tag vX.Y.Z publie une release. Un lancement manuel construit et teste ;
+# avec « Publier » coché, il crée aussi le tag et la release de la version en cours.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publier:
+        description: Publier la release de la version en cours
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,11 +27,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Vérifier que le tag correspond à la version
-        if: github.ref_type == 'tag'
+      - name: Déterminer la version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = python -c "import voxbridge; print(voxbridge.__version__)"
-          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }}, version $version" }
+          if ("${{ github.ref_type }}" -eq "tag" -and "v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }}, version $version"
+          }
+          if ("${{ inputs.publier }}" -eq "true") {
+            gh release view "v$version" 2>$null
+            if ($LASTEXITCODE -eq 0) { throw "La release v$version existe déjà : change la version." }
+          }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          exit 0
 
       - name: Construire
         run: |
@@ -66,15 +83,17 @@ jobs:
           path: VoxBridge-windows-x64.zip*
 
       - name: Publier
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.publier
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
+          $version = "${{ steps.version.outputs.version }}"
           $text = Get-Content CHANGELOG.md -Raw -Encoding utf8
           $pattern = "(?s)## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=\n## \[|\z)"
           $notes = [regex]::Match($text, $pattern).Groups[1].Value.Trim()
           if (-not $notes) { throw "Pas de section $version dans CHANGELOG.md" }
           $notes | Set-Content notes.md -Encoding utf8
-          gh release create "${{ github.ref_name }}" (Get-Item VoxBridge-windows-x64.zip*) `
-            --title "VoxBridge $version" --notes-file notes.md --verify-tag
+          $tag = "${{ steps.version.outputs.tag }}"
+          $target = if ("${{ github.ref_type }}" -eq "tag") { @("--verify-tag") } else { @("--target", "${{ github.sha }}") }
+          gh release create $tag (Get-Item VoxBridge-windows-x64.zip*) `
+            --title "VoxBridge $version" --notes-file notes.md @target

@@ -93,7 +93,7 @@ voxbridge           # ouvre la fenêtre
 pytest
 ```
 
-Pour publier une version : mettre à jour `voxbridge/__init__.py` et `CHANGELOG.md`, puis pousser un tag `vX.Y.Z`. GitHub Actions construit l'exécutable, lui fait transcrire et traduire un vrai enregistrement, et ne publie la release que si le résultat est correct.
+Pour publier une version : mettre à jour `voxbridge/__init__.py` et `CHANGELOG.md`, puis pousser un tag `vX.Y.Z`, ou lancer le workflow Release avec « Publier » coché. GitHub Actions construit l'exécutable, lui fait transcrire et traduire un vrai enregistrement, et ne publie la release que si le résultat est correct.
 
 ## Licence
 
