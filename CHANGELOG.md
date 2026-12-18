@@ -1,6 +1,6 @@
 # Journal des versions
 
-## [1.0.0] - 2026-12-17
+## [1.0.0] - 2026-12-18
 
 Réécriture complète. La version précédente cessait d'écouter pendant que Whisper calculait, et perdait donc une partie de ce qui était dit.
 
