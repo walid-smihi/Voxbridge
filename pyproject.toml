@@ -9,7 +9,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY.md"]
 authors = [{ name = "Walid Smihi" }]
-requires-python = ">=3.10.12"
+requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = [
     "ctranslate2>=4.5,<5",
