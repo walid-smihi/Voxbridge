@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import ssl
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable
@@ -19,6 +21,31 @@ Progress = Callable[[int, int], None]
 
 class DownloadError(RuntimeError):
     pass
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Certificats du système (magasin Windows), comme un navigateur.
+
+    Python seul ne les lit pas : l'exécutable refusait alors toutes les connexions,
+    et un antivirus qui inspecte le HTTPS ajoute son propre certificat à ce magasin.
+    """
+    try:
+        import truststore
+
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except ImportError:
+        return ssl.create_default_context()
+
+
+def _explain(exc: OSError) -> str:
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "Connexion sécurisée refusée : un antivirus ou un proxy bloque peut-être le téléchargement."
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"Le serveur a répondu {exc.code}. Réessaie plus tard."
+    if isinstance(reason, TimeoutError | ConnectionError) or isinstance(exc, TimeoutError):
+        return "Connexion interrompue. Vérifie ta connexion Internet et réessaie."
+    return f"Téléchargement impossible ({reason})."
 
 
 @dataclass(frozen=True)
@@ -97,7 +124,10 @@ def _fetch(package: Package, archive: Path, progress: Progress) -> None:
     digest = hashlib.sha256()
     received = 0
     try:
-        with urllib.request.urlopen(request, timeout=30) as response, open(archive, "wb") as file:
+        with (
+            urllib.request.urlopen(request, timeout=30, context=_ssl_context()) as response,
+            open(archive, "wb") as file,
+        ):
             total = int(response.headers.get("Content-Length") or package.size_mb * 1_000_000)
             while chunk := response.read(1 << 18):
                 file.write(chunk)
@@ -105,6 +135,6 @@ def _fetch(package: Package, archive: Path, progress: Progress) -> None:
                 received += len(chunk)
                 progress(received, total)
     except OSError as exc:
-        raise DownloadError(f"Téléchargement impossible ({exc}).") from exc
+        raise DownloadError(_explain(exc)) from exc
     if package.sha256 and digest.hexdigest() != package.sha256:
         raise DownloadError("Fichier reçu incomplet ou modifié. Vérifie ta connexion et réessaie.")

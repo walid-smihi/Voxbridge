@@ -20,6 +20,7 @@ dependencies = [
     "sentencepiece>=0.2",
     "sherpa-onnx>=1.13.4",
     "soxr>=0.5",
+    "truststore>=0.10",
 ]
 
 [project.optional-dependencies]

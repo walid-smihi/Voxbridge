@@ -67,3 +67,17 @@ def test_tar_without_data_filter(server, home, monkeypatch):
     target = home / "installed"
     downloads.install(package(url + "pack.tar.bz2", target), lambda *_: None)
     assert (target / "data.txt").read_text() == "ok"
+
+
+def test_system_certificates_are_used():
+    context = downloads._ssl_context()
+    assert type(context).__module__.startswith("truststore")
+
+
+def test_errors_are_readable():
+    import ssl
+    import urllib.error
+
+    certificate = urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer"))
+    assert "antivirus" in downloads._explain(certificate)
+    assert "Internet" in downloads._explain(urllib.error.URLError(TimeoutError()))
