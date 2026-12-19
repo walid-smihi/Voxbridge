@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 282, in <module>
+    run_system(key, sets)
+  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 210, in run_system
+    built = SYSTEMS[key]()
+            ^^^^^^^^^^^^^^
+  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 162, in hymt2
+    ensure_llama()
+  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 149, in ensure_llama
+    asset = next(
+            ^^^^^
+StopIteration
