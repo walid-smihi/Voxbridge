@@ -51,7 +51,10 @@ def load_sets() -> dict[str, tuple[list[str], list[str]]]:
 def download(url: str, target: Path) -> Path:
     if not target.exists():
         log("téléchargement", url)
-        urllib.request.urlretrieve(url, target)
+        request = urllib.request.Request(url, headers={"User-Agent": "VoxBridge-bench/1.0"})
+        with urllib.request.urlopen(request) as response, open(target, "wb") as file:
+            while chunk := response.read(1 << 20):
+                file.write(chunk)
     return target
 
 
@@ -117,6 +120,7 @@ class LlamaServer:
             [str(binary), "-m", str(model), "--port", "8099", "-t", str(THREADS), "-c", "2048",
              "--no-webui", "-ngl", "0"],
             stdout=open(WORK / f"{model.stem}.log", "w"), stderr=subprocess.STDOUT,
+            env={**os.environ, "LD_LIBRARY_PATH": str(binary.parent)},
         )  # fmt: skip
         for _ in range(300):
             try:
@@ -124,7 +128,7 @@ class LlamaServer:
                 return
             except OSError:
                 time.sleep(1)
-        raise RuntimeError("llama-server n'a pas démarré")
+        raise RuntimeError("llama-server n'a pas démarré : " + (WORK / f"{model.stem}.log").read_text()[-2000:])
 
     def post(self, path: str, payload: dict) -> dict:
         request = urllib.request.Request(
@@ -146,16 +150,26 @@ def ensure_llama():
         headers={"Authorization": f"Bearer {token}"} if token else {},
     )
     release = json.loads(urllib.request.urlopen(request).read())
+    names = [a["name"] for a in release["assets"]]
+    log("llama.cpp", release["tag_name"], names)
+    excluded = ("vulkan", "rocm", "hip", "cuda", "sycl", "openvino", "s390x", "arm64", "aarch64")
     asset = next(
         a for a in release["assets"]
-        if a["name"].endswith("bin-ubuntu-x64.zip") and "vulkan" not in a["name"]
+        if ("ubuntu" in a["name"] or "linux" in a["name"]) and "x64" in a["name"] and not any(x in a["name"] for x in excluded)
+        and a["name"].endswith((".zip", ".tar.gz"))
     )  # fmt: skip
-    archive = download(asset["browser_download_url"], WORK / "llama.zip")
-    with zipfile.ZipFile(archive) as file:
-        file.extractall(WORK / "llama")
+    suffix = ".zip" if asset["name"].endswith(".zip") else ".tar.gz"
+    archive = download(asset["browser_download_url"], WORK / f"llama{suffix}")
+    if suffix == ".zip":
+        with zipfile.ZipFile(archive) as file:
+            file.extractall(WORK / "llama")
+    else:
+        import tarfile
+
+        with tarfile.open(archive) as file:
+            file.extractall(WORK / "llama")
     for binary in (WORK / "llama").rglob("llama-*"):
         binary.chmod(0o755)
-    log("llama.cpp", release["tag_name"])
 
 
 def hymt2():
