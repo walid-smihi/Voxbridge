@@ -5,7 +5,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [v2]  # provisoire : construction de test de la version 2, sans publication
   workflow_dispatch:
     inputs:
       publier:

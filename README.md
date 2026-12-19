@@ -20,6 +20,8 @@ Il faut Windows 10 ou 11 en 64 bits et environ 3 Go de mémoire libre. Une carte
 
 L'exécutable n'est pas signé : Windows peut afficher un avertissement SmartScreen. Le fichier `.sha256` de la release permet de vérifier l'archive.
 
+**Smart App Control (Windows 11) :** s'il est actif, il bloque `VoxBridge.exe`, parce qu'une application non signée et encore inconnue de Microsoft ne peut pas être autorisée au cas par cas. En attendant une version signée ([#1](https://github.com/walid-smihi/VoxBridge/issues/1)), lance VoxBridge depuis le code source (voir [Développer](#développer)).
+
 ## Utiliser
 
 Choisis **Son du PC** ou **Micro**, puis **Démarrer**.
@@ -85,6 +87,7 @@ Avec un modèle Whisper plus petit ou une carte graphique, la version 0.1 perdai
 ## Limites
 
 - Anglais vers français uniquement.
+- Bloqué par Smart App Control sur Windows 11 tant que l'application n'est pas signée ([#1](https://github.com/walid-smihi/VoxBridge/issues/1)).
 - Le français arrive à la fin de chaque phrase : environ une demi-seconde après sur un processeur récent, moins avec une carte graphique.
 - Le modèle se trompe encore sur certaines tournures très orales (« before we go live »).
 - Les voix qui se chevauchent sont mélangées dans le même sous-titre.
@@ -103,6 +106,8 @@ cd VoxBridge
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
+# Traduction : décompresser llama-b12000-bin-win-cpu-x64.zip et llama-b12000-bin-win-vulkan-x64.zip
+# (https://github.com/ggml-org/llama.cpp/releases/tag/b12000) ensemble dans packaging\engine
 voxbridge setup     # télécharge les modèles
 voxbridge           # ouvre la fenêtre
 pytest
