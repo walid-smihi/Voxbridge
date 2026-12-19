@@ -44,7 +44,7 @@ version = { attr = "voxbridge.__version__" }
 
 [tool.ruff]
 line-length = 110
-extend-exclude = ["voxbridge/_apply_bpe.py"]
+extend-exclude = ["voxbridge/_apply_bpe.py", "bench"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

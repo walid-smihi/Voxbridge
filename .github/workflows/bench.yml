@@ -1,0 +1,36 @@
+name: Banc d'essai traduction
+
+on:
+  push:
+    branches: [bench/traduction]
+    paths: ["bench/run.py", "bench/oral.tsv", ".github/workflows/bench.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Installer
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install unbabel-comet sacrebleu ctranslate2 sentencepiece sacremoses huggingface_hub transformers
+      - name: Lancer
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BENCH_WORK: ${{ runner.temp }}/bench
+        run: python bench/run.py
+      - name: Publier les résultats sur la branche
+        if: always()
+        run: |
+          git config user.name "Walid Smihi"
+          git config user.email "125361273+walid-smihi@users.noreply.github.com"
+          git add bench/results
+          git commit -m "bench: résultats" || exit 0
+          git push
