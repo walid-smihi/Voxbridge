@@ -161,19 +161,49 @@ def ensure_llama():
     log("llama.cpp compilé")
 
 
-def hymt2():
+OFFICIAL = (
+    "Translate the following text into French. Note that you should only output the translated result "
+    "without any additional explanation:\n\n{text}"
+)
+CONTEXT = (
+    "[Background Information]\n{context}\n\nPlease translate the following text into French, taking the "
+    "provided background information into consideration.\n\n[Source Text]\n{text}"
+)
+
+
+def _hymt2(style: str):
     ensure_llama()
     server = LlamaServer(hf_file("tencent/Hy-MT2-1.8B-GGUF", "q4_k_m"))
+    previous: list[str] = []
 
     def translate(text: str) -> str:
-        prompt = f"Translate the following segment into French, without additional explanation.\n\n{text}"
+        if style == "court":
+            prompt = f"Translate the following segment into French, without additional explanation.\n\n{text}"
+        elif style == "contexte" and previous:
+            prompt = CONTEXT.format(context=previous[-1], text=text)
+        else:
+            prompt = OFFICIAL.format(text=text)
+        previous.append(text)
         answer = server.post(
             "/v1/chat/completions",
-            {"messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 256},
-        )
+            {"messages": [{"role": "user", "content": prompt}], "temperature": 0, "max_tokens": 256,
+             "repeat_penalty": 1.05},
+        )  # fmt: skip
         return answer["choices"][0]["message"]["content"].strip()
 
-    return translate, "Hy-MT2 1.8B (Q4_K_M)", server
+    return translate, f"Hy-MT2 1.8B (Q4_K_M, consigne {style})", server
+
+
+def hymt2():
+    return _hymt2("court")
+
+
+def hymt2_officiel():
+    return _hymt2("officielle")
+
+
+def hymt2_contexte():
+    return _hymt2("contexte")
 
 
 def translategemma():
@@ -202,7 +232,14 @@ def translategemma():
     return translate, "TranslateGemma 4B (Q4_K_M)", server
 
 
-SYSTEMS = {"argos": argos, "opus": opus, "hymt2": hymt2, "translategemma": translategemma}
+SYSTEMS = {
+    "argos": argos,
+    "opus": opus,
+    "hymt2": hymt2,
+    "translategemma": translategemma,
+    "hymt2_officiel": hymt2_officiel,
+    "hymt2_contexte": hymt2_contexte,
+}
 
 
 # Mesures ----------------------------------------------------------------------------
@@ -280,7 +317,7 @@ def report(rows, sets):
 
 if __name__ == "__main__":
     sets = load_sets()
-    for key in sys.argv[1:] or SYSTEMS:
+    for key in (sys.argv[1:] or os.environ.get("BENCH_SYSTEMS", "").split() or SYSTEMS):
         try:
             run_system(key, sets)
         except Exception:

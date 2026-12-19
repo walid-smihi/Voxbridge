@@ -25,6 +25,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           BENCH_WORK: ${{ runner.temp }}/bench
+          BENCH_SYSTEMS: hymt2_officiel hymt2_contexte
         run: python bench/run.py
       - name: Publier les résultats sur la branche
         if: always()

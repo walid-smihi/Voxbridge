@@ -1,5 +1,5 @@
 {
- "nom": "Hy-MT2 1.8B (Q4_K_M)",
+ "nom": "Hy-MT2 1.8B (Q4_K_M, consigne courte)",
  "sorties": {
   "oral": [
    "Je ne vais pas mentir, ce n’était pas mon truc.",
