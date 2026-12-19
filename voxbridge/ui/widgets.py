@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QWidget,
 )
 
@@ -217,6 +218,8 @@ class Segmented(QFrame):
         self.group = QButtonGroup(self)
         for index, (label, tip) in enumerate(labels):
             button = QPushButton(label, checkable=True, toolTip=tip)
+            # Jamais plus étroit que son texte : c'est le reste de la barre qui cède.
+            button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self.group.addButton(button, index)
             row.addWidget(button)
         self.group.button(current).setChecked(True)

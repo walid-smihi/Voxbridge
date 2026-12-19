@@ -63,7 +63,7 @@ class SettingsDialog(QDialog):
             self._card(self._row("Source", "Ce que VoxBridge écoute.", self.source), self._mic_row)
         )
         self._running_note = QLabel(
-            "Source, micro, traduction et carte graphique se changent à l'arrêt de l'écoute.",
+            "Source, micro et carte graphique se changent à l'arrêt de l'écoute.",
             objectName="small",
         )
         column.addWidget(self._running_note)
@@ -207,7 +207,7 @@ class SettingsDialog(QDialog):
     # Comportement
 
     def set_running(self, running: bool) -> None:
-        for widget in (self.source, self.microphone, self.translate, self.gpu):
+        for widget in (self.source, self.microphone, self.gpu):
             widget.setEnabled(not running)
         self._running_note.setVisible(running)
         if hasattr(self, "_opacity_row"):  # pas encore construit au premier appel

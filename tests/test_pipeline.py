@@ -170,3 +170,22 @@ def test_each_sentence_is_translated_once_whole(start):
     second = wait(events, "caption")
     assert first.translation == first.text.upper()
     assert second.text != first.text
+
+
+def test_translation_can_be_switched_on_and_off_while_listening(start):
+    capture = FakeCapture()
+    instance, events = start(capture, translate=False)
+    wait(events, "listening")
+    speak(capture, 3)
+    assert wait(events, "caption").translation == ""
+    instance.set_translate(True)
+    assert wait(events, "translator").text == "loading"
+    assert wait(events, "translator").text == "ready"
+    time.sleep(0.3)
+    speak(capture, 2)
+    caption = wait(events, "caption")
+    assert caption.translation == caption.text.upper()
+    instance.set_translate(False)
+    time.sleep(0.3)
+    speak(capture, 4)
+    assert wait(events, "caption").translation == ""

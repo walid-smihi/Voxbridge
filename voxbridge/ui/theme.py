@@ -83,6 +83,9 @@ QPushButton:disabled {{ color: {MIST}; background: {PANEL}; border-color: {PANEL
 #segment QPushButton:focus {{ border-color: {FRENCH}; }}
 #segment QPushButton:disabled {{ color: {LINE}; }}
 #segment QPushButton:checked:disabled {{ color: {MIST}; }}
+#segment[small="true"] {{ border-radius: 14px; }}
+#segment[small="true"] QPushButton {{ padding: 3px 9px; border-radius: 11px;
+    font-size: 12px; font-weight: 600; }}
 
 #card {{ background: {PANEL}; border-radius: 16px; }}
 

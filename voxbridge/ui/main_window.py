@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self._compact.toggle_requested.connect(self._toggle)
         self._compact.expand_requested.connect(self._leave_compact)
         self._compact.changed.connect(self._compact_changed)
+        self._compact.mode_requested.connect(self._mode_changed)
         self._settings: SettingsDialog | None = None
 
         self._stack = QStackedWidget(objectName="root")
@@ -125,8 +126,14 @@ class MainWindow(QMainWindow):
         row.addSpacing(10)
         self._pill = StatusPill()
         self._pill.setMaximumWidth(420)
+        self._pill.setMinimumWidth(40)  # fenêtre étroite : l'état s'abrège, le choix du mode reste lisible
         row.addWidget(self._pill)
         row.addStretch()
+        # Ce qu'on veut lire, changeable à tout moment, même pendant l'écoute.
+        self._mode = Segmented(MODES, self._mode_index())
+        self._mode.changed.connect(self._mode_changed)
+        row.addWidget(self._mode)
+        row.addSpacing(4)
         self._compact_button = QPushButton("Mode réduit", objectName="ghost")
         self._compact_button.setIcon(icons.icon("compact", theme.PAPER))
         self._compact_button.setIconSize(QSize(18, 18))
@@ -159,10 +166,7 @@ class MainWindow(QMainWindow):
         hint.addStretch()
         column.addLayout(hint)
         column.addSpacing(20)
-        # Ce qu'on veut lire : choisi ici, avant de démarrer.
-        self._mode = Segmented(MODES, self._mode_index())
-        self._mode.changed.connect(self._mode_changed)
-        column.addWidget(self._mode, 0, Qt.AlignmentFlag.AlignHCenter)
+
         column.addStretch(4)
         return page
 
@@ -228,6 +232,15 @@ class MainWindow(QMainWindow):
         return 2 if self.cfg.show_original else 1
 
     def _mode_changed(self, index: int) -> None:
+        if index and self._pipeline is not None and downloads.missing(True):
+            # Le modèle de traduction se télécharge depuis l'écran d'accueil, à l'arrêt.
+            self._mode.set_current(self._mode_index())
+            self._compact.set_mode(self._mode_index())
+            self._error.setText(
+                "Le modèle de traduction n'est pas installé : arrête l'écoute pour le télécharger."
+            )
+            self._error.show()
+            return
         self.cfg.translate = index != 0
         if index:
             self.cfg.show_original = index == 2
@@ -257,6 +270,9 @@ class MainWindow(QMainWindow):
         config.save(self.cfg)
         self._source.set_current(int(self.cfg.source == "mic"))
         self._mode.set_current(self._mode_index())
+        self._compact.set_mode(self._mode_index())
+        if self._pipeline is not None:
+            self._pipeline.set_translate(self.cfg.translate)
         self._compact.apply_settings()
         self._refresh_controls()
         self._render_history()
@@ -270,13 +286,6 @@ class MainWindow(QMainWindow):
         idle = self._pipeline is None
         self._source.setEnabled(idle)
         self._source.setToolTip("" if idle else "La source se change à l'arrêt de l'écoute.")
-        # Pendant l'écoute, on peut afficher ou masquer l'anglais ; activer ou couper la
-        # traduction demande de relancer l'écoute.
-        for index, (_, tip) in enumerate(MODES):
-            button = self._mode.group.button(index)
-            allowed = idle or (index != 0) == self.cfg.translate
-            button.setEnabled(allowed)
-            button.setToolTip(tip if allowed else "La traduction s'active ou se coupe à l'arrêt de l'écoute.")
         for button in (self._clear, self._save):
             button.setEnabled(bool(self._captions))
         what = "le son du PC" if self.cfg.source == "loopback" else "ton micro"
@@ -364,6 +373,17 @@ class MainWindow(QMainWindow):
         match event.kind:
             case "loading":
                 self._set_status("busy", "Chargement du modèle…")
+            case "translator":
+                if event.text == "loading":
+                    self._set_status("busy", "Chargement de la traduction…")
+                elif event.text == "ready":
+                    self._set_status("live", f"Écoute : {self._device}")
+                else:  # échec : on reste en anglais
+                    self._error.setText(event.translation)
+                    self._error.show()
+                    self.cfg.translate = False
+                    self._settings_changed()
+                    self._set_status("live", f"Écoute : {self._device}")
             case "listening":
                 self._device = event.text.replace(" [Loopback]", "")
                 self._set_status("live", f"Écoute : {self._device}")

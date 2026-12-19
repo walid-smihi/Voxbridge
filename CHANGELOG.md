@@ -7,7 +7,7 @@
 - Nouveau modèle de traduction : Hy-MT2 1.8B (Tencent). Il traduit le sens des expressions au lieu de traduire mot à mot : « it's raining cats and dogs » donne « il pleut à verse », et non plus « il pleut des chats et des chiens ». Sur 40 phrases orales, sa fidélité mesurée (COMET) passe de 68,6 à 81,2 sur 100.
 - Chaque phrase est traduite entière, une seule fois. L'anglais s'affiche pendant qu'on parle, et le français suit à la fin de chaque phrase, sans jamais être réécrit.
 - La traduction utilise la carte graphique quand il y en a une (réglable), sinon le processeur.
-- Trois modes, choisis depuis l'écran d'accueil : anglais, français seul, ou les deux (le français, avec l'anglais en direct au-dessus).
+- Trois modes : anglais, français seul, ou les deux (le français, avec l'anglais en direct au-dessus). Ils se changent à tout moment, même pendant l'écoute, depuis la barre du haut ou les sous-titres flottants (EN / FR / EN+FR). Le traducteur se charge alors en arrière-plan, sans couper les sous-titres.
 - Sous-titres flottants : quand une nouvelle phrase arrive, la précédente monte d'un seul mouvement à la ligne du dessus, pour qu'on puisse finir de la lire sans la chercher.
 - Sous-titres flottants : les boutons sont en bas et ne bougent plus sous la souris. Pendant le survol, la largeur est figée et le texte grandit vers le haut.
 - Le téléchargement du premier lancement passe à environ 1,6 Go. L'ancien pack de traduction est supprimé.

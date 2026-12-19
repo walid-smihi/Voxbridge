@@ -26,7 +26,13 @@ from PySide6.QtWidgets import (
 
 from ..config import Config
 from . import icons, theme
-from .widgets import ElidedLabel, LevelMeter, icon_button
+from .widgets import ElidedLabel, LevelMeter, Segmented, icon_button
+
+MODES = [
+    ("EN", "Anglais seulement"),
+    ("FR", "Français seulement"),
+    ("EN+FR", "Le français, avec l'anglais en direct au-dessus"),
+]
 
 
 class Outline(QGraphicsEffect):
@@ -89,6 +95,7 @@ class CompactWindow(QWidget):
     toggle_requested = Signal()
     expand_requested = Signal()
     changed = Signal()  # réglage modifié depuis cette fenêtre
+    mode_requested = Signal(int)  # 0 anglais, 1 français, 2 les deux
 
     EDGE = 10
     SHIFT_MS = 420  # durée du passage de la phrase en cours à la ligne du dessus
@@ -123,6 +130,9 @@ class CompactWindow(QWidget):
         self._pin = icon_button("pin", "Toujours au premier plan", checkable=True)
         self._pin.setChecked(cfg.compact_on_top)
         self._pin.toggled.connect(self._pin_toggled)
+        self._mode = Segmented(MODES, (2 if cfg.show_original else 1) if cfg.translate else 0)
+        self._mode.setProperty("small", True)
+        self._mode.changed.connect(self.mode_requested)
         self._expand = icon_button("expand", "Revenir à la fenêtre complète (Ctrl+M)")
         self._expand.clicked.connect(self.expand_requested)
 
@@ -133,6 +143,7 @@ class CompactWindow(QWidget):
         controls.addWidget(self._start)
         controls.addWidget(self._meter)
         controls.addWidget(self._status, 1)
+        controls.addWidget(self._mode)
         for button in (self._transparent, self._pin, self._expand):
             controls.addWidget(button)
 
@@ -245,6 +256,9 @@ class CompactWindow(QWidget):
         self._start.style().polish(self._start)
         self._start.setToolTip("Arrêter" if running else "Démarrer")
         self._start.setAccessibleName(self._start.toolTip())
+
+    def set_mode(self, index: int) -> None:
+        self._mode.set_current(index)
 
     def set_enabled(self, enabled: bool) -> None:
         self._start.setEnabled(enabled)
@@ -362,9 +376,14 @@ class CompactWindow(QWidget):
         bottom = self.geometry().bottom() if bottom is None else bottom
         if not self._center_x:
             self._center_x = self.geometry().center().x()
-        width = max(
-            self.MIN_WIDTH if not self._controls.isHidden() else 160, min(self._max_width, self._text_width())
+        left, _, right, _ = self.MARGINS
+        # Avec les commandes, jamais plus étroit qu'elles : sinon le choix du mode serait illisible.
+        floor = (
+            max(self.MIN_WIDTH, self._controls.minimumSizeHint().width() + left + right)
+            if not self._controls.isHidden()
+            else 160
         )
+        width = max(floor, min(self._max_width, self._text_width()))
         if self._frozen_width and not self._resize:
             width = self._frozen_width
         self.setFixedWidth(width)

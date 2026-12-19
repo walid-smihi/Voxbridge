@@ -152,12 +152,22 @@ def test_mode_is_chosen_from_the_main_window(window):
     assert window._settings.original.isChecked()
 
 
-def test_only_the_english_display_changes_while_listening(window):
-    window._mode.group.button(1).click()
-    window._pipeline = object()  # écoute en cours
-    window._refresh_controls()
-    assert not window._mode.group.button(0).isEnabled()
-    assert window._mode.group.button(2).isEnabled()
+def test_mode_changes_while_listening_reach_the_pipeline(window):
+    class Running:
+        def __init__(self):
+            self.translate = []
+
+        def set_translate(self, on):
+            self.translate.append(on)
+
+        def stop(self):
+            pass
+
+    window._pipeline = running = Running()
+    window._mode.group.button(0).click()
+    window._compact._mode.group.button(1).click()  # depuis les sous-titres flottants
+    assert running.translate[-2:] == [False, True]
+    assert window._mode.current() == 1 and not window.cfg.show_original
     window._pipeline = None
 
 
@@ -175,4 +185,4 @@ def test_hovered_compact_keeps_its_buttons_still(window, monkeypatch):
     assert compact._expand.mapToGlobal(compact._expand.rect().center()) == button
     monkeypatch.setattr(compact, "underMouse", lambda: False)
     compact._hide_controls()
-    assert compact.width() > width and compact._controls.isHidden()
+    assert compact._frozen_width is None and compact._controls.isHidden()
