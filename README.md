@@ -49,13 +49,13 @@ voxbridge file reunion.wav            # fichier WAV 16 bits
 flowchart LR
     A[Son de Windows<br>WASAPI] -->|file d'attente| B[Nemotron Streaming<br>anglais, mot par mot]
     B --> C[Découpage<br>en phrases]
-    C --> D[Hy-MT2 via llama.cpp<br>phrase par phrase, avec contexte]
+    C --> D[Hy-MT2 via llama.cpp<br>phrase par phrase]
     D --> E[Fenêtre ou<br>sous-titres flottants]
 ```
 
 - **La capture ne s'arrête jamais.** Elle a son propre thread et remplit une file d'attente. Si le calcul prend du retard, il le rattrape sans perdre de son.
 - **L'audio n'est jamais découpé.** Le modèle reçoit un flux continu et garde son contexte. Seul le texte est coupé en phrases. Couper l'audio à chaque pause faisait disparaître des mots au début des phrases.
-- **Le texte ne se réécrit pas.** L'anglais s'affiche pendant qu'on parle ; chaque phrase terminée est traduite une seule fois, entière, avec la précédente comme contexte. Les bégaiements sont retirés avant.
+- **Le texte ne se réécrit pas.** L'anglais s'affiche pendant qu'on parle ; chaque phrase terminée est traduite une seule fois, entière. Les bégaiements sont retirés avant.
 - **Le silence est reconstitué.** Windows n'envoie aucune donnée quand rien ne joue. Sans ce silence, la dernière phrase resterait bloquée dans le modèle.
 
 ### Choix du modèle de traduction
@@ -68,6 +68,8 @@ Quatre modèles ont été comparés sur 40 phrases orales pleines d'expressions 
 | **Hy-MT2 1.8B** (retenu) | 81,2 | 85,3 | 0,56 s |
 | Opus-MT tc-big | 69,9 | 84,2 | 0,15 s |
 | Argos 1.9 (version 1) | 68,6 | 82,1 | 0,09 s |
+
+Donner la phrase précédente en contexte à Hy-MT2 a aussi été essayé : pas de gain (78,9 à l'oral), pour un temps de réponse doublé. Chaque phrase est donc traduite seule.
 
 ### Mesures
 

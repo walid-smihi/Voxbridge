@@ -2,8 +2,9 @@
 
 Un modèle de langage spécialisé en traduction : il rend le sens des expressions
 (« it's raining cats and dogs » -> « il pleut à verse ») au lieu de traduire mot à
-mot. Il reçoit la phrase précédente comme contexte. Les consignes sont celles
-de la fiche officielle du modèle.
+mot. Chaque phrase est traduite seule, avec une consigne courte : sur le banc
+d'essai (bench/), donner la phrase précédente en contexte n'améliorait pas la
+traduction et doublait le temps de réponse.
 """
 
 from __future__ import annotations
@@ -16,14 +17,7 @@ from .llama import LlamaBlocked, LlamaError, LlamaServer, find_servers
 
 log = logging.getLogger(__name__)
 
-PROMPT = (
-    "Translate the following text into French. Note that you should only output the translated result "
-    "without any additional explanation:\n\n{text}"
-)
-CONTEXT_PROMPT = (
-    "[Background Information]\n{context}\n\nPlease translate the following text into French, taking the "
-    "provided background information into consideration.\n\n[Source Text]\n{text}"
-)
+PROMPT = "Translate the following segment into French, without additional explanation.\n\n{text}"
 
 
 class TranslationError(RuntimeError):
@@ -76,10 +70,10 @@ class Translator:
             )
         raise TranslationError("Le traducteur n'a pas pu démarrer. Détails : llama.log")
 
-    def __call__(self, text: str, context: str = "") -> str:
+    def __call__(self, text: str) -> str:
         if not text.strip() or self._server is None:
             return ""
-        prompt = CONTEXT_PROMPT.format(context=context, text=text) if context else PROMPT.format(text=text)
+        prompt = PROMPT.format(text=text)
         try:
             return tidy(self._server.chat(prompt, max_tokens=4 * len(text.split()) + 32), text)
         except LlamaError as exc:

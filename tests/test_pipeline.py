@@ -1,7 +1,6 @@
 import queue
 import threading
 import time
-from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -37,13 +36,10 @@ class FakeCapture:
 
 
 class FakeTranslator:
-    contexts: ClassVar[list[str]] = []
-
     def __init__(self, gpu=True, cancelled=None):
-        FakeTranslator.contexts = []
+        pass
 
-    def __call__(self, text, context=""):
-        FakeTranslator.contexts.append(context)
+    def __call__(self, text):
         return text.upper()
 
     def close(self):
@@ -164,7 +160,7 @@ def test_threads_are_released(start):
     assert "pipeline" not in {thread.name for thread in threading.enumerate()}
 
 
-def test_each_sentence_gets_the_previous_one_as_context(start):
+def test_each_sentence_is_translated_once_whole(start):
     capture = FakeCapture()
     _, events = start(capture)
     speak(capture, 3)
@@ -173,5 +169,4 @@ def test_each_sentence_gets_the_previous_one_as_context(start):
     speak(capture, 2)
     second = wait(events, "caption")
     assert first.translation == first.text.upper()
-    assert FakeTranslator.contexts == ["", first.text]
     assert second.text != first.text

@@ -68,13 +68,12 @@ def test_processor_only_when_asked(installed):
     assert FakeServer.started == [False]
 
 
-def test_previous_sentence_is_given_as_context(installed):
+def test_sentence_is_sent_with_the_translation_prompt(installed):
     translator = translate.Translator()
     assert translator("It's raining cats and dogs.") == "Il pleut à verse."
-    translator("Take an umbrella.", context="It's raining cats and dogs.")
-    first, second = translator._server.prompts
-    assert "Background" not in first and "It's raining cats and dogs." in first
-    assert second.index("It's raining cats and dogs.") < second.index("Take an umbrella.")
+    (prompt,) = translator._server.prompts
+    assert prompt.startswith("Translate the following segment into French")
+    assert prompt.endswith("It's raining cats and dogs.")
 
 
 def test_gpu_is_offered_only_when_the_vulkan_engine_is_present(tmp_path, monkeypatch):

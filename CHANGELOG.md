@@ -5,7 +5,7 @@
 ### Modifié
 
 - Nouveau modèle de traduction : Hy-MT2 1.8B (Tencent). Il traduit le sens des expressions au lieu de traduire mot à mot : « it's raining cats and dogs » donne « il pleut à verse », et non plus « il pleut des chats et des chiens ». Sur 40 phrases orales, sa fidélité mesurée (COMET) passe de 68,6 à 81,2 sur 100.
-- Chaque phrase est traduite entière, avec la précédente comme contexte. L'anglais s'affiche pendant qu'on parle, et le français suit à la fin de chaque phrase, sans jamais être réécrit.
+- Chaque phrase est traduite entière, une seule fois. L'anglais s'affiche pendant qu'on parle, et le français suit à la fin de chaque phrase, sans jamais être réécrit.
 - La traduction utilise la carte graphique quand il y en a une (réglable), sinon le processeur.
 - Sous-titres flottants : l'anglais en cours en petit, la dernière phrase traduite en grand.
 - Le téléchargement du premier lancement passe à environ 1,6 Go. L'ancien pack de traduction est supprimé.

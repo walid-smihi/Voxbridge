@@ -50,7 +50,6 @@ class Pipeline:
         self._translator: Translator | None = None
         self._jobs: queue.Queue[tuple[str, str] | None] = queue.Queue()
         self._worker: threading.Thread | None = None
-        self._previous = ""
         self._partial = ""
         self._idle = 0.0
         self._stop = threading.Event()
@@ -107,7 +106,6 @@ class Pipeline:
             if elapsed > self.RESET_AFTER and quiet > 5.0:
                 recognizer.reset()
                 self._splitter.reset()
-                self._previous = ""
                 text, elapsed = "", 0.0
 
         while not self._capture.blocks.empty():
@@ -155,10 +153,9 @@ class Pipeline:
             if not english:
                 continue
             if self._translator:
-                self._jobs.put((english, self._previous))
+                self._jobs.put(english)
             else:
                 self._emit(Event("caption", english))
-            self._previous = english
         english = clean(settled(partial, quiet))
         if finished or english != self._partial:
             delay = self._capture.blocks.qsize() * Capture.BLOCK_SECONDS
@@ -167,10 +164,9 @@ class Pipeline:
         self._partial = english
 
     def _translate_loop(self) -> None:
-        while (job := self._jobs.get()) is not None:
-            english, context = job
+        while (english := self._jobs.get()) is not None:
             try:
-                french = self._translator(english, context)
+                french = self._translator(english)
             except TranslationError as exc:
                 log.warning("Phrase non traduite : %s", exc)
                 french = ""  # la phrase reste affichée en anglais

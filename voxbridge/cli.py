@@ -99,11 +99,7 @@ def _file(args) -> int:
     captions = [english for english in map(clean, captions) if english]
     if translate:
         try:
-            lines, previous = [], ""
-            for caption in captions:
-                lines.append(f"{translate(caption, previous)}\n  {caption}")
-                previous = caption
-            captions = lines
+            captions = [f"{translate(caption)}\n  {caption}" for caption in captions]
         finally:
             translate.close()
     output = "\n".join(captions) + "\n"
