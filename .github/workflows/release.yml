@@ -49,13 +49,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # llama.cpp publie ses binaires dans des préversions numérotées (bNNNN) :
-          # le paquet « cpu » contient llama-server, le paquet « vulkan » ajoute le moteur carte graphique.
-          $releases = gh api "repos/ggml-org/llama.cpp/releases?per_page=40" | ConvertFrom-Json
-          $release = $releases | Where-Object {
-            ($_.assets.name -match "bin-win-cpu-x64\.zip$") -and ($_.assets.name -match "bin-win-vulkan-x64\.zip$")
-          } | Select-Object -First 1
-          if (-not $release) { Write-Output "::error title=llama.cpp::aucune release récente avec les binaires Windows"; exit 1 }
+          # Version figée : b12000 passe Smart App Control (Windows 11) et tourne sur la carte
+          # graphique. Une build trop récente, inconnue de Microsoft, y est bloquée.
+          # Avant de changer de version, la tester sur un PC où Smart App Control est actif.
+          $tag = "b12000"
+          $release = gh api "repos/ggml-org/llama.cpp/releases/tags/$tag" | ConvertFrom-Json
+          if (-not $release.assets) { Write-Output "::error title=llama.cpp::release $tag introuvable"; exit 1 }
           New-Item -ItemType Directory packaging/engine -Force | Out-Null
           foreach ($kind in "cpu", "vulkan") {
             $asset = $release.assets | Where-Object { $_.name -match "bin-win-$kind-x64\.zip$" } | Select-Object -First 1
