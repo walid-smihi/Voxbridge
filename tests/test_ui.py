@@ -159,3 +159,20 @@ def test_only_the_english_display_changes_while_listening(window):
     assert not window._mode.group.button(0).isEnabled()
     assert window._mode.group.button(2).isEnabled()
     window._pipeline = None
+
+
+def test_hovered_compact_keeps_its_buttons_still(window, monkeypatch):
+    window.cfg.translate = False
+    window._enter_compact()
+    compact = window._compact
+    compact._running = True
+    compact.set_text("", "Short.")
+    monkeypatch.setattr(compact, "underMouse", lambda: True)
+    compact.enterEvent(None)
+    width, button = compact.width(), compact._expand.mapToGlobal(compact._expand.rect().center())
+    compact.set_text("Short.", "A much longer sentence that would normally make the window wider and wider.")
+    assert compact.width() == width  # la phrase passe à la ligne au lieu d'élargir la fenêtre
+    assert compact._expand.mapToGlobal(compact._expand.rect().center()) == button
+    monkeypatch.setattr(compact, "underMouse", lambda: False)
+    compact._hide_controls()
+    assert compact.width() > width and compact._controls.isHidden()

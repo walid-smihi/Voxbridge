@@ -80,7 +80,9 @@ class CompactWindow(QWidget):
     """Sous-titres flottants avec les commandes essentielles.
 
     Le fond épouse le texte, jusqu'à une largeur maximale réglable par les bords.
-    Les commandes n'apparaissent qu'au survol, ou à l'arrêt pour pouvoir démarrer.
+    Les commandes n'apparaissent qu'au survol, ou à l'arrêt pour pouvoir démarrer. Elles sont
+    en bas, et la largeur est figée tant que la souris est dessus : la fenêtre ne grandit
+    alors que vers le haut, et les boutons ne bougent pas sous le pointeur.
     Glisser pour déplacer, molette pour la taille du texte.
     """
 
@@ -106,6 +108,7 @@ class CompactWindow(QWidget):
         self._top_english = False
         self._max_width = 800
         self._center_x = 0
+        self._frozen_width: int | None = None  # largeur gardée pendant le survol
 
         self._start = QPushButton(objectName="primary")
         self._start.setFixedSize(32, 32)
@@ -137,13 +140,13 @@ class CompactWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(*self.MARGINS)
         layout.setSpacing(4)
-        layout.addWidget(self._controls)
         for label in (self._previous, self._current):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             layout.addWidget(label)
+        layout.addWidget(self._controls)
 
         # Une phrase coupe souvent entre les deux lignes. Quand la phrase en cours devient
         # « la phrase d'avant », elle monte d'un seul mouvement à sa nouvelle place : l'œil qui
@@ -362,6 +365,8 @@ class CompactWindow(QWidget):
         width = max(
             self.MIN_WIDTH if not self._controls.isHidden() else 160, min(self._max_width, self._text_width())
         )
+        if self._frozen_width and not self._resize:
+            width = self._frozen_width
         self.setFixedWidth(width)
         height = max(self.layout().heightForWidth(width), self.layout().minimumSize().height())
         self.setFixedHeight(height)
@@ -431,6 +436,8 @@ class CompactWindow(QWidget):
 
     def mouseReleaseEvent(self, _event) -> None:
         if self._drag is not None or self._resize:
+            if self._resize:
+                self._frozen_width = self.width()
             self._drag = self._resize = None
             self._remember()
 
@@ -442,17 +449,22 @@ class CompactWindow(QWidget):
 
     def enterEvent(self, _event) -> None:
         self._hide_timer.stop()
-        if not self._controls.isVisible():
-            self._controls.show()
+        if self._frozen_width is None:
+            if not self._controls.isVisible():
+                self._controls.show()
             self._fit()
+            self._frozen_width = self.width()
 
     def leaveEvent(self, _event) -> None:
         self._hide_timer.start()
 
     def _hide_controls(self) -> None:
-        if not self._wants_controls():
+        if self.underMouse() or self._drag is not None or self._resize:
+            return
+        self._frozen_width = None
+        if self._running:
             self._controls.hide()
-            self._fit()
+        self._fit()
 
     def closeEvent(self, event) -> None:
         # Alt+F4 ramène à la fenêtre complète au lieu de faire disparaître l'application.

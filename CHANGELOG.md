@@ -9,6 +9,7 @@
 - La traduction utilise la carte graphique quand il y en a une (réglable), sinon le processeur.
 - Trois modes, choisis depuis l'écran d'accueil : anglais, français seul, ou les deux (le français, avec l'anglais en direct au-dessus).
 - Sous-titres flottants : quand une nouvelle phrase arrive, la précédente monte d'un seul mouvement à la ligne du dessus, pour qu'on puisse finir de la lire sans la chercher.
+- Sous-titres flottants : les boutons sont en bas et ne bougent plus sous la souris. Pendant le survol, la largeur est figée et le texte grandit vers le haut.
 - Le téléchargement du premier lancement passe à environ 1,6 Go. L'ancien pack de traduction est supprimé.
 
 ## [1.0.1] - 2026-12-18
