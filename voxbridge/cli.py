@@ -87,7 +87,7 @@ def _file(args) -> int:
     from .translate import Translator
 
     recognizer, splitter = Recognizer(), CaptionSplitter()
-    translate = None if args.no_translation else Translator()
+    translate = None if args.no_translation else Translator(gpu=config.load().use_gpu)
     with wave.open(args.wav) as wav:
         if wav.getsampwidth() != 2:
             print("Le fichier doit être un WAV 16 bits.", file=sys.stderr)
@@ -98,7 +98,14 @@ def _file(args) -> int:
     captions, _ = splitter.feed(recognizer.finish(), quiet=math.inf)
     captions = [english for english in map(clean, captions) if english]
     if translate:
-        captions = [f"{translate(caption)}\n  {caption}" for caption in captions]
+        try:
+            lines, previous = [], ""
+            for caption in captions:
+                lines.append(f"{translate(caption, previous)}\n  {caption}")
+                previous = caption
+            captions = lines
+        finally:
+            translate.close()
     output = "\n".join(captions) + "\n"
     if args.output:
         with open(args.output, "w", encoding="utf-8") as file:

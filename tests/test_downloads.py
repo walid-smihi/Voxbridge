@@ -81,3 +81,16 @@ def test_errors_are_readable():
     certificate = urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer"))
     assert "antivirus" in downloads._explain(certificate)
     assert "Internet" in downloads._explain(urllib.error.URLError(TimeoutError()))
+
+
+def test_single_file_model_is_checked_and_moved(server, home):
+    root, url = server
+    (root / "model.gguf").write_bytes(b"GGUF modele")
+    target = home / "models" / "model.gguf"
+    digest = hashlib.sha256(b"GGUF modele").hexdigest()
+    package = downloads.Package(
+        "Test", url + "model.gguf", 1, lambda: target, target.is_file, digest, archive=False
+    )
+    downloads.install(package, lambda *_: None)
+    assert target.read_bytes() == b"GGUF modele"
+    assert not list(target.parent.glob("download-*"))

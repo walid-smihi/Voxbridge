@@ -1,9 +1,8 @@
-"""Texte en direct lisible : sans bégaiements, et une traduction qui ne se réécrit pas."""
+"""Texte en direct lisible : sans hésitations ni bégaiements."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 
 FILLERS = {"uh", "um", "uhm", "umm", "erm", "er", "ah", "hmm", "mm", "mhm"}
 # Mots qu'on répète exprès : insistance, onomatopées, tournures correctes (« had had »).
@@ -64,65 +63,3 @@ def clean(text: str) -> str:
 def settled(text: str, quiet: float) -> str:
     """Le dernier mot peut être incomplet (« Americ ») tant que la voix continue."""
     return text if quiet >= 0.3 else text.rpartition(" ")[0]
-
-
-class LiveTranslation:
-    """Traduit une phrase en cours par propositions, chacune une seule fois.
-
-    Le français affiché ne fait que s'allonger, comme un sous-titre de télévision :
-    retraduire la phrase à chaque mot changeait sans cesse le début du texte.
-    """
-
-    CHUNK = 9  # mots, quand la phrase n'a pas de ponctuation
-    MIN_CLAUSE = 3
-
-    def __init__(self, translate: Callable[[str], str]) -> None:
-        self._translate = translate
-        self.reset()
-
-    def reset(self) -> None:
-        self._done = 0
-        self._parts: list[str] = []
-
-    @property
-    def text(self) -> str:
-        return " ".join(self._parts)
-
-    def update(self, english: str) -> str:
-        words = english.split()
-        while True:
-            pending = words[self._done :]
-            cut = next(
-                (
-                    i + 1
-                    for i, word in enumerate(pending)
-                    if word.endswith(CLAUSE_END) and i + 1 >= self.MIN_CLAUSE
-                ),
-                None,
-            )
-            if cut is None and len(pending) >= self.CHUNK + 2:
-                cut = self.CHUNK  # deux mots de marge : la fin peut encore changer
-            if cut is None:
-                return self.text
-            self._commit(pending[:cut])
-
-    def finish(self, english: str) -> str:
-        words = english.split()
-        if len(words) < self._done:  # le nettoyage a raccourci la phrase : on repart de zéro
-            self.reset()
-        if words[self._done :]:
-            self._commit(words[self._done :])
-        result = self.text
-        self.reset()
-        return result
-
-    def _commit(self, chunk: list[str]) -> None:
-        english = " ".join(chunk)
-        french = self._translate(english).strip()
-        continuing = self._parts and not self._parts[-1].endswith(SENTENCE_END)
-        if french and continuing and english[0].islower():
-            french = french[0].lower() + french[1:]
-        if french.endswith(".") and not english.endswith(SENTENCE_END):
-            french = french[:-1]  # un morceau de phrase ne finit pas par un point
-        self._parts.append(french)
-        self._done += len(chunk)

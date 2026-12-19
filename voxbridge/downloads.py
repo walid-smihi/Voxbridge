@@ -56,6 +56,7 @@ class Package:
     target: Callable[[], Path]
     is_installed: Callable[[], bool]
     sha256: str = ""
+    archive: bool = True  # sinon, le fichier téléchargé est le modèle lui-même
 
 
 SPEECH = Package(
@@ -69,10 +70,12 @@ SPEECH = Package(
 )
 TRANSLATION = Package(
     label="Traduction anglais vers français",
-    url="https://argos-net.com/v1/translate-en_fr-1_9.argosmodel",
-    size_mb=100,
-    target=paths.translation_dir,
+    url="https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf",
+    size_mb=1133,
+    target=paths.translation_model,
     is_installed=translate.is_installed,
+    sha256="dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699",
+    archive=False,
 )
 
 
@@ -87,10 +90,16 @@ def install(package: Package, progress: Progress) -> None:
     `progress` reçoit (octets reçus, total), avec un total de 0 pendant la décompression.
     """
     target = package.target()
+    target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent, prefix="download-") as folder:
         archive, content = Path(folder) / "archive", Path(folder) / "content"
         _fetch(package, archive, progress)
         progress(0, 0)
+        if not package.archive:
+            archive.replace(target)
+            if package is TRANSLATION:
+                shutil.rmtree(paths.legacy_translation_dir(), ignore_errors=True)
+            return
         try:
             if zipfile.is_zipfile(archive):
                 with zipfile.ZipFile(archive) as file:

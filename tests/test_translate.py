@@ -1,21 +1,77 @@
+from pathlib import Path
+from typing import ClassVar
+
 import pytest
 
-from voxbridge import translate
+from voxbridge import paths, translate
+from voxbridge.llama import LlamaError
 
 
-def test_split_sentences():
-    text = "It costs 3.5 dollars. Is it enough? Yes"
-    assert translate.split_sentences(text) == ["It costs 3.5 dollars.", "Is it enough?", "Yes"]
-
-
-def test_missing_package_is_reported_instead_of_returning_english():
+def test_missing_model_is_reported_instead_of_returning_english():
     with pytest.raises(translate.TranslationError):
         translate.Translator()
 
 
-def test_bpe_tokenizer(tmp_path):
-    codes = tmp_path / "bpe.model"
-    codes.write_text("#version: 0.2\nh e\nhe l\nl o</w>\nhel lo</w>\n", encoding="utf-8")
-    tokenizer = translate._Bpe(codes)
-    assert tokenizer.encode("hello, held") == ["hello", ",", "hel@@", "d"]
-    assert tokenizer.decode(["Bon@@", "jour", ",", "l&apos;", "ami", "."]) == "Bonjour, l'ami."
+def test_tidy_keeps_one_line_and_drops_wrapping_quotes():
+    assert translate.tidy(' "Il pleut à verse."\n', "It's raining cats and dogs.") == "Il pleut à verse."
+    assert translate.tidy("« Bonjour »", "Hello") == "Bonjour"
+    assert translate.tidy('"Bonjour", dit-il', '"Hello," he said') == '"Bonjour", dit-il'
+
+
+class FakeServer:
+    started: ClassVar[list[bool]] = []
+    fail_gpu = False
+
+    def __init__(self, exe: Path, model: Path, gpu: bool) -> None:
+        self.gpu = gpu
+        self.prompts: list[str] = []
+
+    def start(self, cancelled=lambda: False) -> None:
+        FakeServer.started.append(self.gpu)
+        if self.gpu and FakeServer.fail_gpu:
+            raise LlamaError("pas de Vulkan")
+
+    def chat(self, prompt: str, max_tokens: int = 256) -> str:
+        self.prompts.append(prompt)
+        return "Il pleut à verse."
+
+    def stop(self) -> None:
+        pass
+
+
+@pytest.fixture
+def installed(monkeypatch):
+    paths.translation_model().parent.mkdir(parents=True, exist_ok=True)
+    paths.translation_model().touch()
+    servers = {"vulkan": Path("vulkan/llama-server"), "cpu": Path("cpu/llama-server")}
+    monkeypatch.setattr(translate, "find_servers", lambda: servers)
+    monkeypatch.setattr(translate, "LlamaServer", FakeServer)
+    FakeServer.started = []
+    FakeServer.fail_gpu = False
+
+
+def test_graphics_card_is_tried_first(installed):
+    translator = translate.Translator(gpu=True)
+    assert FakeServer.started == [True]
+    assert translator.device == "carte graphique"
+
+
+def test_falls_back_to_processor(installed):
+    FakeServer.fail_gpu = True
+    translator = translate.Translator(gpu=True)
+    assert FakeServer.started == [True, False]
+    assert translator.device == "processeur"
+
+
+def test_processor_only_when_asked(installed):
+    translate.Translator(gpu=False)
+    assert FakeServer.started == [False]
+
+
+def test_previous_sentence_is_given_as_context(installed):
+    translator = translate.Translator()
+    assert translator("It's raining cats and dogs.") == "Il pleut à verse."
+    translator("Take an umbrella.", context="It's raining cats and dogs.")
+    first, second = translator._server.prompts
+    assert "Background" not in first and "It's raining cats and dogs." in first
+    assert second.index("It's raining cats and dogs.") < second.index("Take an umbrella.")

@@ -63,7 +63,8 @@ class SettingsDialog(QDialog):
             self._card(self._row("Source", "Ce que VoxBridge écoute.", self.source), self._mic_row)
         )
         self._running_note = QLabel(
-            "Source, micro et traduction se changent à l'arrêt de l'écoute.", objectName="small"
+            "Source, micro, traduction et carte graphique se changent à l'arrêt de l'écoute.",
+            objectName="small",
         )
         column.addWidget(self._running_note)
 
@@ -72,11 +73,18 @@ class SettingsDialog(QDialog):
         self.translate.toggled.connect(lambda _: self._apply())
         self.original = Switch(cfg.show_original, "Afficher aussi l'anglais")
         self.original.toggled.connect(lambda _: self._apply())
+        self.gpu = Switch(cfg.use_gpu, "Utiliser la carte graphique")
+        self.gpu.toggled.connect(lambda _: self._apply())
         self._section(column, "Traduction")
         column.addWidget(
             self._card(
                 self._row("Traduire en français", "Sinon, seul l'anglais est affiché.", self.translate),
                 self._row("Afficher aussi l'anglais", "Sous chaque phrase traduite.", self.original),
+                self._row(
+                    "Utiliser la carte graphique",
+                    "Traduction plus rapide. Sans carte compatible, le processeur prend le relais.",
+                    self.gpu,
+                ),
             )
         )
 
@@ -197,9 +205,11 @@ class SettingsDialog(QDialog):
     # Comportement
 
     def set_running(self, running: bool) -> None:
-        for widget in (self.source, self.microphone, self.translate):
+        for widget in (self.source, self.microphone, self.translate, self.gpu):
             widget.setEnabled(not running)
         self._running_note.setVisible(running)
+        if hasattr(self, "_opacity_row"):  # pas encore construit au premier appel
+            self._refresh()
 
     def sync(self) -> None:
         """Reprend les valeurs modifiées ailleurs (mode réduit, barre du bas)."""
@@ -222,6 +232,7 @@ class SettingsDialog(QDialog):
         cfg.device_name = self.microphone.currentData() or ""
         cfg.translate = self.translate.isChecked()
         cfg.show_original = self.original.isChecked()
+        cfg.use_gpu = self.gpu.isChecked()
         cfg.compact_on_top = self.on_top.isChecked()
         cfg.compact_transparent = self.transparent.isChecked()
         cfg.compact_opacity = self.opacity.value()
@@ -232,4 +243,5 @@ class SettingsDialog(QDialog):
     def _refresh(self) -> None:
         self._mic_row.setEnabled(self.cfg.source == "mic")
         self.original.setEnabled(self.cfg.translate)
+        self.gpu.setEnabled(self.cfg.translate and self.source.isEnabled())
         self._opacity_row.setEnabled(self.cfg.compact_transparent)

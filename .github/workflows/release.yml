@@ -44,6 +44,24 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           exit 0
 
+      - name: Récupérer llama.cpp (processeur et carte graphique)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh api repos/ggml-org/llama.cpp/releases/latest | ConvertFrom-Json
+          $names = $release.assets.name -join ", "
+          Write-Output "::notice title=llama.cpp::$($release.tag_name) : $names"
+          foreach ($kind in "cpu", "vulkan") {
+            $asset = $release.assets | Where-Object { $_.name -match "bin-win-$kind-x64\.zip$" } | Select-Object -First 1
+            if (-not $asset) { Write-Output "::error title=llama.cpp::pas de binaire win-$kind-x64 : $names"; exit 1 }
+            Invoke-WebRequest $asset.browser_download_url -OutFile "llama-$kind.zip"
+            Expand-Archive "llama-$kind.zip" "packaging/engine/$kind" -Force
+            if (-not (Get-ChildItem "packaging/engine/$kind" -Recurse -Filter llama-server.exe)) {
+              Write-Output "::error title=llama.cpp::llama-server.exe absent de $($asset.name)"; exit 1
+            }
+          }
+          "$($release.tag_name)" | Set-Content packaging/engine/VERSION
+
       - name: Construire
         run: |
           pip install ".[build]"
@@ -58,7 +76,13 @@ jobs:
           function Run([string[]]$Arguments) {
             $process = Start-Process dist\VoxBridge\VoxBridge.exe $Arguments -Wait -PassThru
             if ($process.ExitCode) {
-              Get-Content "$env:VOXBRIDGE_HOME\voxbridge.log"
+              foreach ($name in "voxbridge.log", "llama.log") {
+                $path = "$env:VOXBRIDGE_HOME\$name"
+                if (Test-Path $path) {
+                  $tail = (Get-Content $path -Tail 15) -join " | "
+                  Write-Output "::error title=$name::$tail"
+                }
+              }
               throw "Échec : $Arguments"
             }
           }
@@ -66,6 +90,7 @@ jobs:
           Run file, tests\jfk.wav, --output, result.txt
           $result = Get-Content result.txt -Raw -Encoding utf8
           $result
+          Write-Output "::notice title=Transcription et traduction::$($result -replace "`r?`n", ' | ')"
           foreach ($expected in "your country", "pays") {
             if ($result -notmatch $expected) { throw "« $expected » absent du résultat" }
           }

@@ -14,9 +14,9 @@ Vidéo, appel, stream, jeu : VoxBridge écoute la sortie audio de Windows, quell
 
 1. Télécharge `VoxBridge-windows-x64.zip` depuis la [dernière version](https://github.com/walid-smihi/VoxBridge/releases/latest).
 2. Décompresse l'archive et lance `VoxBridge.exe`.
-3. Au premier lancement, clique sur **Télécharger** pour récupérer les modèles (environ 560 Mo).
+3. Au premier lancement, clique sur **Télécharger les modèles** (environ 1,6 Go).
 
-Il faut Windows 10 ou 11 en 64 bits et environ 1,5 Go de mémoire libre. Aucune carte graphique n'est nécessaire.
+Il faut Windows 10 ou 11 en 64 bits et environ 3 Go de mémoire libre. Une carte graphique accélère la traduction, mais n'est pas nécessaire.
 
 L'exécutable n'est pas signé : Windows peut afficher un avertissement SmartScreen. Le fichier `.sha256` de la release permet de vérifier l'archive.
 
@@ -48,15 +48,26 @@ voxbridge file reunion.wav            # fichier WAV 16 bits
 ```mermaid
 flowchart LR
     A[Son de Windows<br>WASAPI] -->|file d'attente| B[Nemotron Streaming<br>anglais, mot par mot]
-    B --> C[Découpage<br>en sous-titres]
-    C --> D[Argos / CTranslate2<br>anglais vers français]
+    B --> C[Découpage<br>en phrases]
+    C --> D[Hy-MT2 via llama.cpp<br>phrase par phrase, avec contexte]
     D --> E[Fenêtre ou<br>sous-titres flottants]
 ```
 
 - **La capture ne s'arrête jamais.** Elle a son propre thread et remplit une file d'attente. Si le calcul prend du retard, il le rattrape sans perdre de son.
 - **L'audio n'est jamais découpé.** Le modèle reçoit un flux continu et garde son contexte. Seul le texte est coupé en phrases. Couper l'audio à chaque pause faisait disparaître des mots au début des phrases.
-- **Le texte ne se réécrit pas.** La traduction avance par morceaux de phrase, chacun traduit une seule fois, et les bégaiements sont retirés avant l'affichage.
+- **Le texte ne se réécrit pas.** L'anglais s'affiche pendant qu'on parle ; chaque phrase terminée est traduite une seule fois, entière, avec la précédente comme contexte. Les bégaiements sont retirés avant.
 - **Le silence est reconstitué.** Windows n'envoie aucune donnée quand rien ne joue. Sans ce silence, la dernière phrase resterait bloquée dans le modèle.
+
+### Choix du modèle de traduction
+
+Quatre modèles ont été comparés sur 40 phrases orales pleines d'expressions et 150 phrases de presse ([banc d'essai](https://github.com/walid-smihi/VoxBridge/tree/bench/traduction/bench)). COMET mesure la fidélité du sens, sur 100.
+
+| Modèle | Oral | Presse | Temps par phrase (4 cœurs) |
+| --- | --- | --- | --- |
+| TranslateGemma 4B | 82,7 | 86,4 | 2,0 s |
+| **Hy-MT2 1.8B** (retenu) | 81,2 | 85,3 | 0,56 s |
+| Opus-MT tc-big | 69,9 | 84,2 | 0,15 s |
+| Argos 1.9 (version 1) | 68,6 | 82,1 | 0,09 s |
 
 ### Mesures
 
@@ -72,7 +83,8 @@ Avec un modèle Whisper plus petit ou une carte graphique, la version 0.1 perdai
 ## Limites
 
 - Anglais vers français uniquement.
-- La traduction se fait par morceaux de phrase, sans le contexte de la conversation. Les expressions idiomatiques passent mal.
+- Le français arrive à la fin de chaque phrase : environ une demi-seconde après sur un processeur récent, moins avec une carte graphique.
+- Le modèle se trompe encore sur certaines tournures très orales (« before we go live »).
 - Les voix qui se chevauchent sont mélangées dans le même sous-titre.
 
 ## En cas de problème

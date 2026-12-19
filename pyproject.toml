@@ -12,12 +12,9 @@ authors = [{ name = "Walid Smihi" }]
 requires-python = ">=3.10"
 dynamic = ["version"]
 dependencies = [
-    "ctranslate2>=4.5,<5",
     "numpy>=1.26",
     "PyAudioWPatch>=0.2.12.6; sys_platform == 'win32'",
     "PySide6-Essentials>=6.7",
-    "sacremoses>=0.1",
-    "sentencepiece>=0.2",
     "sherpa-onnx>=1.13.4",
     "soxr>=0.5",
     "truststore>=0.10",
@@ -44,7 +41,7 @@ version = { attr = "voxbridge.__version__" }
 
 [tool.ruff]
 line-length = 110
-extend-exclude = ["voxbridge/_apply_bpe.py"]
+extend-exclude = ["bench"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

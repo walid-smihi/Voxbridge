@@ -73,6 +73,7 @@ class CompactWindow(QWidget):
         self._drag: QPoint | None = None
         self._resize: tuple[str, QRect, int] | None = None
         self._running = False
+        self._top_english = False
         self._max_width = 800
         self._center_x = 0
 
@@ -135,12 +136,7 @@ class CompactWindow(QWidget):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, cfg.compact_on_top)
             if visible:
                 self.show()  # Qt recrée la fenêtre quand ses drapeaux changent
-        size = cfg.overlay_font_size
-        # Sur fond transparent, le gris de la ligne précédente disparaît sur une image claire.
-        previous = "rgba(238, 240, 248, 200)" if cfg.compact_transparent else theme.MIST
-        display = f'font-family: "{theme.DISPLAY}";'
-        self._previous.setStyleSheet(f"{display} font-size: {round(size * 0.72)}px; color: {previous};")
-        self._current.setStyleSheet(f"{display} font-size: {size}px; font-weight: 600; color: {theme.LIGHT};")
+        self._style_lines()
         # Sur un fond transparent, un contour garde le texte lisible sur une image claire.
         # Les effets sont gardés en attribut : sans référence Python, ils seraient libérés aussitôt.
         self._outlines = [Outline(1), Outline(2)] if cfg.compact_transparent else []
@@ -151,6 +147,16 @@ class CompactWindow(QWidget):
         self._controls.setVisible(self._wants_controls())
         self._fit()
         self.update()
+
+    def _style_lines(self) -> None:
+        size = self.cfg.overlay_font_size
+        # Sur fond transparent, le gris de la ligne précédente disparaît sur une image claire.
+        previous = "rgba(238, 240, 248, 200)" if self.cfg.compact_transparent else theme.MIST
+        if self._top_english:
+            previous = theme.ENGLISH
+        display = f'font-family: "{theme.DISPLAY}";'
+        self._previous.setStyleSheet(f"{display} font-size: {round(size * 0.72)}px; color: {previous};")
+        self._current.setStyleSheet(f"{display} font-size: {size}px; font-weight: 600; color: {theme.LIGHT};")
 
     def _transparent_toggled(self, on: bool) -> None:
         self.cfg.compact_transparent = on
@@ -194,7 +200,12 @@ class CompactWindow(QWidget):
     def clear_level(self) -> None:
         self._meter.clear()
 
-    def set_text(self, previous: str, current: str) -> None:
+    def set_text(self, previous: str, current: str, top_english: bool = False) -> None:
+        """`previous` en petit au-dessus, `current` en grand. Avec `top_english`, la petite
+        ligne est l'anglais en cours, en cyan, au-dessus de la dernière phrase traduite."""
+        if top_english != self._top_english:
+            self._top_english = top_english
+            self._style_lines()
         self._previous.setText(previous)
         self._previous.setVisible(bool(previous))
         waiting = "En écoute…" if self._running else "Clique sur ▶ pour démarrer"

@@ -72,9 +72,9 @@ def test_compact_hugs_the_text_and_grows_upwards(window):
     compact = window._compact
     compact._running = True
     compact._controls.hide()
-    window._handle(Event("partial", "Yes", "Oui"))
+    window._handle(Event("caption", "Yes", "Oui"))
     short, bottom = compact.width(), compact.geometry().bottom()
-    window._handle(Event("partial", "A much longer sentence " * 12, "Une phrase bien plus longue " * 12))
+    window._handle(Event("caption", "A much longer sentence " * 12, "Une phrase bien plus longue " * 12))
     assert compact.width() > short
     assert compact.width() <= compact._max_width
     assert compact.geometry().bottom() == bottom
@@ -101,9 +101,12 @@ def test_compact_has_its_full_width_on_first_display(window):
     assert compact.height() < 120  # une seule ligne : rien n'est replié mot par mot
 
 
-def test_live_line_never_switches_language(window):
-    window._handle(Event("partial", "So the first", ""))
-    assert window._live_text.text() == "…"
-    assert window._live_original.text() == "So the first"
-    window._handle(Event("partial", "So the first thing, the", "Donc la première chose,"))
-    assert window._live_text.text() == "Donc la première chose,"
+def test_english_is_live_and_french_follows_per_sentence(window):
+    window._enter_compact()
+    window._handle(Event("partial", "It's raining cats"))
+    assert window._live_text.text() == "It's raining cats"
+    assert window._compact._previous.text() == "It's raining cats"
+    window._handle(Event("caption", "It's raining cats and dogs.", "Il pleut à verse."))
+    window._handle(Event("partial", ""))
+    assert window._compact._current.text() == "Il pleut à verse."
+    assert "Il pleut à verse." in window._history.toPlainText()

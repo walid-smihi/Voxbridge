@@ -15,6 +15,7 @@ class Config:
     source: str = "loopback"  # loopback (son du PC) | mic
     device_name: str = ""  # le nom est stable, pas l'index PortAudio
     show_original: bool = True
+    use_gpu: bool = True
     # Sous-titres flottants (mode réduit)
     overlay_font_size: int = 26
     compact_on_top: bool = True

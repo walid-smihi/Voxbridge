@@ -181,11 +181,7 @@ class MainWindow(QMainWindow):
         tag.addStretch()
         column.addLayout(tag)
         self._live_text = QLabel(objectName="liveText", wordWrap=True, textFormat=Qt.TextFormat.PlainText)
-        self._live_original = QLabel(
-            objectName="liveOriginal", wordWrap=True, textFormat=Qt.TextFormat.PlainText
-        )
         column.addWidget(self._live_text)
-        column.addWidget(self._live_original)
         frame.hide()
         return frame
 
@@ -296,10 +292,13 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
-    def _update_compact(self, current: str = "") -> None:
+    def _update_compact(self, live: str = "") -> None:
         last = (self._captions[-1][2] or self._captions[-1][1]) if self._captions else ""
-        if current:
-            self._compact.set_text(last, current)
+        if self.cfg.translate:
+            # En haut, l'anglais qui est en train d'être dit ; en grand, la dernière phrase traduite.
+            self._compact.set_text(live, last, top_english=True)
+        elif live:
+            self._compact.set_text(last, live)
         else:
             self._compact.set_text("", last)
 
@@ -346,7 +345,7 @@ class MainWindow(QMainWindow):
                 if self._body.currentIndex() == 0:
                     self._arch.set_level(event.value)
             case "partial":
-                self._show_live(event.text, event.translation)
+                self._show_live(event.text)
             case "caption":
                 self._captions.append((datetime.now().strftime("%H:%M:%S"), event.text, event.translation))
                 self._append(self._captions[-1])
@@ -378,16 +377,13 @@ class MainWindow(QMainWindow):
 
     # Affichage
 
-    def _show_live(self, text: str, translation: str) -> None:
-        # Le français arrive par propositions : en attendant la première, on n'affiche pas
-        # l'anglais à sa place, sinon la ligne changerait de langue sous les yeux.
-        main = translation if self.cfg.translate else text
-        self._live_text.setText(main or "…")
-        original = text if self.cfg.translate and self.cfg.show_original else ""
-        self._live_original.setText(original)
-        self._live_original.setVisible(bool(original))
-        self._live.setVisible(bool(text))
-        self._update_compact(main)
+    def _show_live(self, english: str) -> None:
+        # L'anglais s'affiche pendant qu'on parle ; le français suit, phrase par phrase, dans l'historique.
+        self._live_text.setText(english)
+        color = theme.ENGLISH if self.cfg.translate else theme.LIGHT
+        self._live_text.setStyleSheet(f"color: {color};")
+        self._live.setVisible(bool(english))
+        self._update_compact(english)
 
     def _append(self, caption: tuple[str, str, str]) -> None:
         time, text, translation = caption

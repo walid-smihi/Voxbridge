@@ -1,5 +1,7 @@
 import queue
 import threading
+import time
+from typing import ClassVar
 
 import numpy as np
 import pytest
@@ -34,6 +36,20 @@ class FakeCapture:
         self.active = False
 
 
+class FakeTranslator:
+    contexts: ClassVar[list[str]] = []
+
+    def __init__(self, gpu=True, cancelled=None):
+        FakeTranslator.contexts = []
+
+    def __call__(self, text, context=""):
+        FakeTranslator.contexts.append(context)
+        return text.upper()
+
+    def close(self):
+        pass
+
+
 class FakeRecognizer:
     """Un mot par bloc sonore, rendu visible seulement après un peu de silence, comme le vrai modèle."""
 
@@ -56,7 +72,7 @@ class FakeRecognizer:
 @pytest.fixture
 def start(monkeypatch):
     monkeypatch.setattr(pipeline, "Recognizer", FakeRecognizer)
-    monkeypatch.setattr(pipeline, "Translator", lambda: str.upper)
+    monkeypatch.setattr(pipeline, "Translator", FakeTranslator)
     monkeypatch.setattr(Pipeline, "SILENCE_AFTER", 0.05)
     running = []
 
@@ -146,3 +162,16 @@ def test_threads_are_released(start):
     instance.stop()
     instance.join(5)
     assert "pipeline" not in {thread.name for thread in threading.enumerate()}
+
+
+def test_each_sentence_gets_the_previous_one_as_context(start):
+    capture = FakeCapture()
+    _, events = start(capture)
+    speak(capture, 3)
+    first = wait(events, "caption")
+    time.sleep(0.3)  # silence : la phrase se termine
+    speak(capture, 2)
+    second = wait(events, "caption")
+    assert first.translation == first.text.upper()
+    assert FakeTranslator.contexts == ["", first.text]
+    assert second.text != first.text

@@ -1,18 +1,20 @@
 # Construit dist/VoxBridge : pyinstaller packaging/voxbridge.spec
+# Les serveurs llama.cpp doivent être dans packaging/engine/{vulkan,cpu} (voir le workflow Release).
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_data_files
+from PyInstaller.utils.hooks import collect_all
 
 root = Path(SPECPATH).parent
-datas = [(str(root / "voxbridge" / "assets"), "voxbridge/assets")] + collect_data_files("sacremoses")
+engine = root / "packaging" / "engine"
+if not any(engine.glob("*/llama-server*")):
+    raise SystemExit(f"Serveurs llama.cpp absents de {engine}")
+
+datas = [(str(root / "voxbridge" / "assets"), "voxbridge/assets"), (str(engine), "engine")]
 binaries, hidden = [], []
-for package in ("sherpa_onnx", "ctranslate2"):
-    package_datas, package_binaries, package_hidden = collect_all(
-        package, filter_submodules=lambda name: "converters" not in name and "specs" not in name
-    )
-    datas += package_datas
-    binaries += package_binaries
-    hidden += package_hidden
+package_datas, package_binaries, package_hidden = collect_all("sherpa_onnx")
+datas += package_datas
+binaries += package_binaries
+hidden += package_hidden
 
 analysis = Analysis(
     [str(root / "packaging" / "launcher.py")],

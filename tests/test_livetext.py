@@ -1,8 +1,6 @@
-from itertools import pairwise
-
 import pytest
 
-from voxbridge.livetext import LiveTranslation, clean, settled
+from voxbridge.livetext import clean, settled
 
 
 @pytest.mark.parametrize(
@@ -40,31 +38,3 @@ def test_intentional_repetitions_are_kept(intended):
 def test_unfinished_last_word_waits():
     assert settled("my fellow Americ", 0.0) == "my fellow"
     assert settled("my fellow Americans", 0.5) == "my fellow Americans"
-
-
-def test_live_translation_only_grows():
-    calls = []
-
-    def translate(text):
-        calls.append(text)
-        return f"[{text.upper()}]"
-
-    live = LiveTranslation(translate)
-    sentence = "So the first thing, the controller writes everything to flash before the supply drops"
-    words = sentence.split()
-    shown = []
-    for end in range(1, len(words) + 1):
-        shown.append(live.update(" ".join(words[:end])))
-    for before, after in pairwise(shown):
-        assert after.startswith(before)  # jamais réécrit
-    final = live.finish(sentence)
-    assert final.startswith(shown[-1])
-    assert " ".join(calls) == sentence  # chaque mot traduit exactement une fois
-
-
-def test_fragment_keeps_lowercase_and_no_period():
-    live = LiveTranslation(
-        lambda text: {"So we start,": "Alors on commence,"}.get(text, "Le contrôleur écrit.")
-    )
-    live.update("So we start, the controller writes now")
-    assert live.finish("So we start, the controller writes") == "Alors on commence, le contrôleur écrit"
