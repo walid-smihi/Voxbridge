@@ -1,0 +1,18 @@
+==================== argos
+téléchargement https://argos-net.com/v1/translate-en_fr-1_9.argosmodel
+oral 85 ms médian
+presse 200 ms médian
+==================== opus
+oral 150 ms médian
+presse 341 ms médian
+==================== hymt2
+llama.cpp compilé
+oral 557 ms médian
+presse 1456 ms médian
+==================== translategemma
+oral 1989 ms médian
+presse 3638 ms médian
+{'système': 'Argos Translate 1.9 (actuel)', 'chrF oral': 50.06745397162852, 'COMET oral': 68.61909784376621, 'ms oral': 85.3681205000214, 'chrF presse': 62.094964931574424, 'COMET presse': 82.08030039072037, 'ms presse': 199.81862299999875}
+{'système': 'Hy-MT2 1.8B (Q4_K_M)', 'chrF oral': 48.62217010166259, 'COMET oral': 81.22334867715836, 'ms oral': 556.8107385000189, 'chrF presse': 57.74028071291599, 'COMET presse': 85.34751049677531, 'ms presse': 1456.380746499974}
+{'système': 'Opus-MT (opus-mt-tc-big-en-fr, int8)', 'chrF oral': 53.13777632015857, 'COMET oral': 69.85803425312042, 'ms oral': 149.72340549999785, 'chrF presse': 63.542473325541614, 'COMET presse': 84.24988208214442, 'ms presse': 341.2578049999979}
+{'système': 'TranslateGemma 4B (Q4_K_M)', 'chrF oral': 53.42691030223165, 'COMET oral': 82.73622125387192, 'ms oral': 1988.6615490000281, 'chrF presse': 59.46582991697633, 'COMET presse': 86.35664939880371, 'ms presse': 3638.0555389999927}
