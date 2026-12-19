@@ -75,3 +75,16 @@ def test_previous_sentence_is_given_as_context(installed):
     first, second = translator._server.prompts
     assert "Background" not in first and "It's raining cats and dogs." in first
     assert second.index("It's raining cats and dogs.") < second.index("Take an umbrella.")
+
+
+def test_gpu_is_offered_only_when_the_vulkan_engine_is_present(tmp_path, monkeypatch):
+    from voxbridge import llama
+
+    monkeypatch.setenv("VOXBRIDGE_ENGINE", str(tmp_path))
+    assert llama.find_servers() == {}
+    exe = tmp_path / "bin" / llama.EXE
+    exe.parent.mkdir()
+    exe.write_bytes(b"")
+    assert list(llama.find_servers()) == ["cpu"]
+    (exe.parent / "ggml-vulkan.dll").write_bytes(b"")
+    assert list(llama.find_servers()) == ["vulkan", "cpu"]

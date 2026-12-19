@@ -24,13 +24,20 @@ class LlamaError(RuntimeError):
 
 
 def find_servers() -> dict[str, Path]:
-    """Serveurs disponibles : « vulkan » (carte graphique) et « cpu » (processeur)."""
+    """Serveurs disponibles : « vulkan » (carte graphique) et « cpu » (processeur).
+
+    llama.cpp livre un seul llama-server qui charge à côté de lui les moteurs présents
+    (ggml-cpu-*.dll, ggml-vulkan.dll). La carte graphique n'est proposée que si le moteur
+    Vulkan est là ; le mode processeur la désactive avec --device none.
+    """
+    folder = paths.engine_dir()
+    exe = next(folder.rglob(EXE), None) if folder.is_dir() else None
+    if not exe:
+        return {}
     found = {}
-    for kind in ("vulkan", "cpu"):
-        folder = paths.engine_dir() / kind
-        exe = next(folder.rglob(EXE), None) if folder.is_dir() else None
-        if exe:
-            found[kind] = exe
+    if any(exe.parent.glob("*ggml-vulkan*")):
+        found["vulkan"] = exe
+    found["cpu"] = exe
     return found
 
 
@@ -58,7 +65,7 @@ class LlamaServer:
             "--port", str(self._port),
             "--ctx-size", "2048",
             "--threads", str(max(2, min(8, (os.cpu_count() or 4) // 2))),
-            "--n-gpu-layers", "99" if self.gpu else "0",
+            *(["--n-gpu-layers", "99"] if self.gpu else ["--n-gpu-layers", "0", "--device", "none"]),
             "--jinja",
             "--no-webui",
         ]  # fmt: skip
