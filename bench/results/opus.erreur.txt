@@ -1,9 +1,0 @@
-Traceback (most recent call last):
-  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 296, in <module>
-    run_system(key, sets)
-  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 224, in run_system
-    built = SYSTEMS[key]()
-            ^^^^^^^^^^^^^^
-  File "/home/runner/work/Voxbridge/Voxbridge/bench/run.py", line 102, in opus
-    raise RuntimeError("aucun modèle Opus-MT converti")
-RuntimeError: aucun modèle Opus-MT converti

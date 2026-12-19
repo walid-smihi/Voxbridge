@@ -30,6 +30,8 @@ sys.path.insert(0, str(HERE.parent))
 
 def log(*args):
     print(*args, flush=True)
+    with open(OUT / "journal.txt", "a", encoding="utf-8") as file:
+        print(*args, file=file)
 
 
 def load_sets() -> dict[str, tuple[list[str], list[str]]]:
@@ -51,7 +53,7 @@ def load_sets() -> dict[str, tuple[list[str], list[str]]]:
 def download(url: str, target: Path) -> Path:
     if not target.exists():
         log("téléchargement", url)
-        request = urllib.request.Request(url, headers={"User-Agent": "VoxBridge-bench/1.0"})
+        request = urllib.request.Request(url, headers={"User-Agent": "VoxBridge/1.0.1"})
         with urllib.request.urlopen(request) as response, open(target, "wb") as file:
             while chunk := response.read(1 << 20):
                 file.write(chunk)
@@ -93,11 +95,11 @@ def opus():
                 subprocess.run(
                     ["ct2-transformers-converter", "--model", repo, "--output_dir", str(folder),
                      "--quantization", "int8", "--copy_files", "source.spm", "target.spm"],
-                    check=True,
+                    check=True, capture_output=True, text=True,
                 )  # fmt: skip
             break
-        except subprocess.CalledProcessError:
-            log("conversion impossible pour", repo)
+        except subprocess.CalledProcessError as exc:
+            log("conversion impossible pour", repo, exc.stdout[-2000:], exc.stderr[-2000:])
     else:
         raise RuntimeError("aucun modèle Opus-MT converti")
     model = ctranslate2.Translator(str(folder), device="cpu", intra_threads=THREADS)
@@ -142,34 +144,21 @@ class LlamaServer:
 
 
 def ensure_llama():
+    """Compile llama-server depuis les sources : plus fiable que deviner le nom des binaires publiés."""
     if list(WORK.glob("llama/**/llama-server")):
         return
-    token = os.environ.get("GITHUB_TOKEN", "")
-    request = urllib.request.Request(
-        "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
-        headers={"Authorization": f"Bearer {token}"} if token else {},
-    )
-    release = json.loads(urllib.request.urlopen(request).read())
-    names = [a["name"] for a in release["assets"]]
-    log("llama.cpp", release["tag_name"], names)
-    excluded = ("vulkan", "rocm", "hip", "cuda", "sycl", "openvino", "s390x", "arm64", "aarch64")
-    asset = next(
-        a for a in release["assets"]
-        if ("ubuntu" in a["name"] or "linux" in a["name"]) and "x64" in a["name"] and not any(x in a["name"] for x in excluded)
-        and a["name"].endswith((".zip", ".tar.gz"))
-    )  # fmt: skip
-    suffix = ".zip" if asset["name"].endswith(".zip") else ".tar.gz"
-    archive = download(asset["browser_download_url"], WORK / f"llama{suffix}")
-    if suffix == ".zip":
-        with zipfile.ZipFile(archive) as file:
-            file.extractall(WORK / "llama")
-    else:
-        import tarfile
-
-        with tarfile.open(archive) as file:
-            file.extractall(WORK / "llama")
-    for binary in (WORK / "llama").rglob("llama-*"):
-        binary.chmod(0o755)
+    source = WORK / "llama"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "https://github.com/ggml-org/llama.cpp", str(source)], check=True)
+    for command in (
+        ["cmake", "-S", str(source), "-B", str(source / "build"), "-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_CURL=OFF",
+         "-DGGML_NATIVE=ON", "-DBUILD_SHARED_LIBS=OFF"],
+        ["cmake", "--build", str(source / "build"), "-j", str(THREADS), "--target", "llama-server"],
+    ):
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode:
+            log(result.stdout[-3000:], result.stderr[-3000:])
+            raise RuntimeError("compilation de llama.cpp impossible")
+    log("llama.cpp compilé")
 
 
 def hymt2():
