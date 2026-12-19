@@ -49,8 +49,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $release = gh api repos/ggml-org/llama.cpp/releases/latest | ConvertFrom-Json
-          $names = $release.assets.name -join ", "
+          # La « dernière » release n'a pas toujours les binaires : on prend la plus récente qui les a.
+          $releases = gh api "repos/ggml-org/llama.cpp/releases?per_page=30" | ConvertFrom-Json
+          $release = $releases | Where-Object {
+            -not $_.prerelease -and
+            ($_.assets.name -match "bin-win-cpu-x64\.zip$") -and
+            ($_.assets.name -match "bin-win-vulkan-x64\.zip$")
+          } | Select-Object -First 1
+          if (-not $release) { Write-Output "::error title=llama.cpp::aucune release récente avec les binaires Windows"; exit 1 }
+          $names = ($release.assets.name | Where-Object { $_ -match "bin-win-(cpu|vulkan)-x64" }) -join ", "
           Write-Output "::notice title=llama.cpp::$($release.tag_name) : $names"
           foreach ($kind in "cpu", "vulkan") {
             $asset = $release.assets | Where-Object { $_.name -match "bin-win-$kind-x64\.zip$" } | Select-Object -First 1

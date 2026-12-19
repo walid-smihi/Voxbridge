@@ -6,7 +6,7 @@ from PyInstaller.utils.hooks import collect_all
 
 root = Path(SPECPATH).parent
 engine = root / "packaging" / "engine"
-if not any(engine.glob("*/llama-server*")):
+if not any(engine.glob("*/**/llama-server*")):
     raise SystemExit(f"Serveurs llama.cpp absents de {engine}")
 
 datas = [(str(root / "voxbridge" / "assets"), "voxbridge/assets"), (str(engine), "engine")]
