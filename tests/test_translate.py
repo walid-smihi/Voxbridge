@@ -88,3 +88,14 @@ def test_gpu_is_offered_only_when_the_vulkan_engine_is_present(tmp_path, monkeyp
     assert list(llama.find_servers()) == ["cpu"]
     (exe.parent / "ggml-vulkan.dll").write_bytes(b"")
     assert list(llama.find_servers()) == ["vulkan", "cpu"]
+
+
+def test_blocked_engine_is_reported_as_such(installed, monkeypatch):
+    from voxbridge.llama import LlamaBlocked
+
+    def refuse(self, cancelled=lambda: False):
+        raise LlamaBlocked("refusé")
+
+    monkeypatch.setattr(FakeServer, "start", refuse)
+    with pytest.raises(translate.TranslationError, match="Smart App Control"):
+        translate.Translator(gpu=True)

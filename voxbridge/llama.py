@@ -23,6 +23,16 @@ class LlamaError(RuntimeError):
     pass
 
 
+class LlamaBlocked(LlamaError):
+    """Windows (Smart App Control, App Control, antivirus) a refusé le serveur ou une de ses DLL."""
+
+
+# Lancement refusé par une stratégie de contrôle des applications ou de groupe.
+BLOCKED_WINERRORS = {4551, 1260}
+# STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION : une DLL refusée au chargement.
+BLOCKED_EXIT_CODES = {0xC0E90002}
+
+
 def find_servers() -> dict[str, Path]:
     """Serveurs disponibles : « vulkan » (carte graphique) et « cpu » (processeur).
 
@@ -81,13 +91,17 @@ class LlamaServer:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             except OSError as exc:
-                raise LlamaError(f"Impossible de lancer le traducteur ({exc}).") from exc
+                blocked = getattr(exc, "winerror", None) in BLOCKED_WINERRORS
+                error = LlamaBlocked if blocked else LlamaError
+                raise error(f"Impossible de lancer le traducteur ({exc}).") from exc
 
         deadline = time.monotonic() + self.START_TIMEOUT
         while time.monotonic() < deadline and not cancelled():
             if self._process.poll() is not None:
                 code = self._process.returncode
                 self.stop()
+                if code & 0xFFFFFFFF in BLOCKED_EXIT_CODES:
+                    raise LlamaBlocked(f"Windows a bloqué une DLL du traducteur (code {code:#x}).")
                 raise LlamaError(
                     f"Le traducteur s'est arrêté au démarrage (code {code}). Détails : llama.log"
                 )

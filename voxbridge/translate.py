@@ -12,7 +12,7 @@ import logging
 from collections.abc import Callable
 
 from . import paths
-from .llama import LlamaError, LlamaServer, find_servers
+from .llama import LlamaBlocked, LlamaError, LlamaServer, find_servers
 
 log = logging.getLogger(__name__)
 
@@ -54,19 +54,27 @@ class Translator:
         attempts = [(kind, exe) for kind, exe in servers.items() if gpu or kind == "cpu"]
         self.device = ""
         self._server: LlamaServer | None = None
+        blocked = False
         for kind, exe in attempts:
             server = LlamaServer(exe, model, gpu=kind != "cpu")
             try:
                 server.start(cancelled)
             except LlamaError as exc:
                 log.warning("Traducteur %s indisponible : %s", kind, exc)
+                blocked = blocked or isinstance(exc, LlamaBlocked)
                 continue
             self._server = server
             self.device = "carte graphique" if kind != "cpu" else "processeur"
             log.info("Traduction sur : %s", self.device)
             return
-        if not cancelled():
-            raise TranslationError("Le traducteur n'a pas pu démarrer. Détails : llama.log")
+        if cancelled():
+            return
+        if blocked:
+            raise TranslationError(
+                "Windows a bloqué le traducteur (Smart App Control ou un antivirus). "
+                "Sans traduction, les sous-titres anglais fonctionnent."
+            )
+        raise TranslationError("Le traducteur n'a pas pu démarrer. Détails : llama.log")
 
     def __call__(self, text: str, context: str = "") -> str:
         if not text.strip() or self._server is None:
