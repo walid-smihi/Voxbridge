@@ -45,12 +45,6 @@ QToolTip {{ background: {RAISED}; color: {LIGHT}; border: 1px solid {LINE}; padd
 #error {{ color: {RED}; }}
 #banner {{ background: #3B2433; border-radius: 12px; color: {RED}; padding: 12px 16px; }}
 
-#english {{ color: {ENGLISH}; font-family: "{DISPLAY}"; font-weight: 600; font-size: 13px;
-    background: rgba(124, 207, 230, 26); border-radius: 11px; padding: 4px 12px; }}
-#french {{ color: {FRENCH}; font-family: "{DISPLAY}"; font-weight: 600; font-size: 13px;
-    background: rgba(255, 194, 102, 26); border-radius: 11px; padding: 4px 12px; }}
-#arrow {{ color: {MIST}; font-size: 16px; }}
-
 #stage {{ background: {PANEL}; border-radius: 20px; }}
 #liveTag {{ color: {FRENCH}; font-size: 12px; font-weight: 600; }}
 #liveText {{ font-family: "{DISPLAY}"; font-size: 27px; font-weight: 500; }}
@@ -81,8 +75,8 @@ QPushButton:disabled {{ color: {MIST}; background: {PANEL}; border-color: {PANEL
 #ghost {{ background: transparent; border-color: {LINE}; border-radius: 15px; padding: 7px 16px 7px 12px; }}
 #ghost:hover {{ border-color: {MIST}; background: {PANEL}; }}
 
-#segment {{ background: {PANEL}; border-radius: 19px; }}
-#segment QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 16px;
+#segment {{ background: {PANEL}; border-radius: 18px; }}
+#segment QPushButton {{ background: transparent; border: 1px solid transparent; border-radius: 15px;
     padding: 6px 15px; color: {MIST}; }}
 #segment QPushButton:checked {{ background: {RAISED}; color: {LIGHT}; }}
 #segment QPushButton:hover {{ color: {LIGHT}; }}

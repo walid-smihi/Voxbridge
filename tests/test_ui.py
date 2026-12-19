@@ -110,3 +110,52 @@ def test_english_is_live_and_french_follows_per_sentence(window):
     window._handle(Event("partial", ""))
     assert window._compact._current.text() == "Il pleut à verse."
     assert "Il pleut à verse." in window._history.toPlainText()
+
+
+def test_french_only_shows_no_english_and_keeps_the_previous_sentence(window):
+    window.cfg.show_original = False
+    window._enter_compact()
+    compact = window._compact
+    window._handle(Event("partial", "It's raining cats"))
+    assert not window._live.isVisible()
+    assert "raining" not in compact._previous.text() + compact._current.text()
+    window._handle(Event("caption", "It's raining cats and dogs.", "Il pleut à verse."))
+    window._handle(Event("partial", "Take an umbrella"))
+    assert (compact._previous.text(), compact._current.text()) == ("", "Il pleut à verse.")
+    window._handle(Event("caption", "Take an umbrella.", "Prends un parapluie."))
+    assert compact._previous.text() == "Il pleut à verse."
+    assert compact._current.text() == "Prends un parapluie."
+
+
+def test_finished_sentence_slides_up_then_settles(window, app):
+    window.cfg.show_original = False
+    window._enter_compact()
+    compact = window._compact
+    window._handle(Event("caption", "One.", "Un."))
+    window._handle(Event("caption", "Two.", "Deux."))
+    assert compact._ghost.isVisible() and not compact._ghost.pixmap.isNull()
+    compact._shift.setCurrentTime(compact.SHIFT_MS)
+    app.processEvents()
+    assert not compact._ghost.isVisible()
+    assert "transparent" not in compact._previous.styleSheet()
+    assert compact._previous.text() == "Un." and compact._current.text() == "Deux."
+
+
+def test_mode_is_chosen_from_the_main_window(window):
+    window._mode.group.button(0).click()
+    assert (window.cfg.translate, config.load().translate) == (False, False)
+    window._mode.group.button(1).click()
+    assert window.cfg.translate and not window.cfg.show_original
+    window._open_settings()
+    assert window._settings.translate.isChecked() and not window._settings.original.isChecked()
+    window._mode.group.button(2).click()
+    assert window._settings.original.isChecked()
+
+
+def test_only_the_english_display_changes_while_listening(window):
+    window._mode.group.button(1).click()
+    window._pipeline = object()  # écoute en cours
+    window._refresh_controls()
+    assert not window._mode.group.button(0).isEnabled()
+    assert window._mode.group.button(2).isEnabled()
+    window._pipeline = None

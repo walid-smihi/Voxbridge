@@ -79,7 +79,9 @@ class SettingsDialog(QDialog):
         column.addWidget(
             self._card(
                 self._row("Traduire en français", "Sinon, seul l'anglais est affiché.", self.translate),
-                self._row("Afficher aussi l'anglais", "Sous chaque phrase traduite.", self.original),
+                self._row(
+                    "Afficher aussi l'anglais", "En direct, et sous chaque phrase traduite.", self.original
+                ),
                 self._row(
                     "Utiliser la carte graphique",
                     "Traduction plus rapide. Sans carte compatible, le processeur prend le relais.",
@@ -218,6 +220,8 @@ class SettingsDialog(QDialog):
             (self.on_top, cfg.compact_on_top),
             (self.transparent, cfg.compact_transparent),
             (self.size, cfg.overlay_font_size),
+            (self.translate, cfg.translate),
+            (self.original, cfg.show_original),
         ):
             widget.blockSignals(True)
             widget.setChecked(value) if isinstance(value, bool) else widget.setValue(value)

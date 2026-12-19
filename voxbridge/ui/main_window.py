@@ -40,6 +40,11 @@ from .setup_page import SetupPage
 from .widgets import Dot, Segmented, StatusPill, Waveform, icon_button
 
 SOURCES = [("Son du PC", "Vidéos, appels, jeux : tout ce qui sort du PC"), ("Micro", "Ta voix ou la pièce")]
+MODES = [
+    ("Anglais", "Sous-titres en anglais, sans traduction"),
+    ("Français", "La traduction seule"),
+    ("Les deux", "Le français, avec l'anglais en direct au-dessus"),
+]
 
 
 class MainWindow(QMainWindow):
@@ -154,16 +159,10 @@ class MainWindow(QMainWindow):
         hint.addStretch()
         column.addLayout(hint)
         column.addSpacing(20)
-        languages = QHBoxLayout()
-        languages.setSpacing(10)
-        languages.addStretch()
-        languages.addWidget(QLabel("Anglais", objectName="english"))
-        self._arrow = QLabel("→", objectName="arrow")
-        self._french_chip = QLabel("Français", objectName="french")
-        languages.addWidget(self._arrow)
-        languages.addWidget(self._french_chip)
-        languages.addStretch()
-        column.addLayout(languages)
+        # Ce qu'on veut lire : choisi ici, avant de démarrer.
+        self._mode = Segmented(MODES, self._mode_index())
+        self._mode.changed.connect(self._mode_changed)
+        column.addWidget(self._mode, 0, Qt.AlignmentFlag.AlignHCenter)
         column.addStretch(4)
         return page
 
@@ -223,6 +222,19 @@ class MainWindow(QMainWindow):
 
     # Réglages
 
+    def _mode_index(self) -> int:
+        if not self.cfg.translate:
+            return 0
+        return 2 if self.cfg.show_original else 1
+
+    def _mode_changed(self, index: int) -> None:
+        self.cfg.translate = index != 0
+        if index:
+            self.cfg.show_original = index == 2
+        self._settings_changed()
+        if self._settings:
+            self._settings.sync()
+
     def _source_changed(self, index: int) -> None:
         self.cfg.source = "mic" if index == 1 else "loopback"
         self._settings_changed()
@@ -244,6 +256,7 @@ class MainWindow(QMainWindow):
     def _settings_changed(self) -> None:
         config.save(self.cfg)
         self._source.set_current(int(self.cfg.source == "mic"))
+        self._mode.set_current(self._mode_index())
         self._compact.apply_settings()
         self._refresh_controls()
         self._render_history()
@@ -257,10 +270,19 @@ class MainWindow(QMainWindow):
         idle = self._pipeline is None
         self._source.setEnabled(idle)
         self._source.setToolTip("" if idle else "La source se change à l'arrêt de l'écoute.")
+        # Pendant l'écoute, on peut afficher ou masquer l'anglais ; activer ou couper la
+        # traduction demande de relancer l'écoute.
+        for index, (_, tip) in enumerate(MODES):
+            button = self._mode.group.button(index)
+            allowed = idle or (index != 0) == self.cfg.translate
+            button.setEnabled(allowed)
+            button.setToolTip(tip if allowed else "La traduction s'active ou se coupe à l'arrêt de l'écoute.")
         for button in (self._clear, self._save):
             button.setEnabled(bool(self._captions))
         what = "le son du PC" if self.cfg.source == "loopback" else "ton micro"
-        language = "traduit en français" if self.cfg.translate else "en anglais"
+        language = ("en anglais", "traduit en français", "en français, avec l'anglais en direct")[
+            self._mode_index()
+        ]
         listening = self._pipeline is not None
         self._hero.setText("À l'écoute" if listening else "Prêt à écouter")
         self._empty_hint.setText(
@@ -269,8 +291,6 @@ class MainWindow(QMainWindow):
             else f"Lance une vidéo, un appel ou un stream, puis Démarrer. VoxBridge écoute {what} "
             f"et affiche ce qui est dit, {language}."
         )
-        self._arrow.setVisible(self.cfg.translate)
-        self._french_chip.setVisible(self.cfg.translate)
         self._body.setCurrentIndex(1 if self._captions else 0)
         if self._settings:
             self._settings.set_running(not idle)
@@ -292,11 +312,19 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
+    def _english_live(self) -> bool:
+        """L'anglais en cours s'affiche, sauf en « français seul »."""
+        return not self.cfg.translate or self.cfg.show_original
+
     def _update_compact(self, live: str = "") -> None:
-        last = (self._captions[-1][2] or self._captions[-1][1]) if self._captions else ""
-        if self.cfg.translate:
+        shown = [translation or text for _, text, translation in self._captions[-2:]]
+        last = shown[-1] if shown else ""
+        if self.cfg.translate and self.cfg.show_original:
             # En haut, l'anglais qui est en train d'être dit ; en grand, la dernière phrase traduite.
             self._compact.set_text(live, last, top_english=True)
+        elif self.cfg.translate:
+            # Français seul : la phrase d'avant en petit au-dessus de la dernière.
+            self._compact.set_text(shown[0] if len(shown) == 2 else "", last)
         elif live:
             self._compact.set_text(last, live)
         else:
@@ -379,6 +407,8 @@ class MainWindow(QMainWindow):
 
     def _show_live(self, english: str) -> None:
         # L'anglais s'affiche pendant qu'on parle ; le français suit, phrase par phrase, dans l'historique.
+        if not self._english_live():
+            english = ""
         self._live_text.setText(english)
         color = theme.ENGLISH if self.cfg.translate else theme.LIGHT
         self._live_text.setStyleSheet(f"color: {color};")

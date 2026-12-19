@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsEffect,
@@ -47,6 +58,24 @@ class Outline(QGraphicsEffect):
         return rect.adjusted(-self.radius, -self.radius, self.radius, self.radius)
 
 
+class _Ghost(QWidget):
+    """Image de la phrase qui monte : déplacée et réduite sans être recomposée, elle reste
+    lisible tout du long et ses retours à la ligne ne sautent pas."""
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.pixmap = QPixmap()
+        self.opacity = 1.0
+        self.hide()
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setOpacity(self.opacity)
+        painter.drawPixmap(self.rect(), self.pixmap)
+
+
 class CompactWindow(QWidget):
     """Sous-titres flottants avec les commandes essentielles.
 
@@ -60,6 +89,7 @@ class CompactWindow(QWidget):
     changed = Signal()  # réglage modifié depuis cette fenêtre
 
     EDGE = 10
+    SHIFT_MS = 420  # durée du passage de la phrase en cours à la ligne du dessus
     MIN_WIDTH = 320
     HIDE_DELAY = 1200
     MARGINS = (18, 8, 18, 10)
@@ -115,6 +145,17 @@ class CompactWindow(QWidget):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             layout.addWidget(label)
 
+        # Une phrase coupe souvent entre les deux lignes. Quand la phrase en cours devient
+        # « la phrase d'avant », elle monte d'un seul mouvement à sa nouvelle place : l'œil qui
+        # la lisait la suit sans la chercher. La nouvelle phrase n'apparaît qu'ensuite.
+        self._ghost = _Ghost(self)
+        self._shift = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=self.SHIFT_MS)
+        self._shift.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._shift.valueChanged.connect(self._shift_step)
+        self._shift.finished.connect(self._shift_done)
+        self._shift_from = QRect()
+        self._shift_to = QRect()
+
         self._hide_timer = QTimer(self, singleShot=True, interval=self.HIDE_DELAY)
         self._hide_timer.timeout.connect(self._hide_controls)
         self.set_running(False)
@@ -148,15 +189,29 @@ class CompactWindow(QWidget):
         self._fit()
         self.update()
 
+    def _colors(self) -> tuple[QColor, QColor]:
+        """Couleurs de la petite ligne du dessus et de la grande ligne."""
+        # Sur fond transparent, le gris de la ligne précédente disparaît sur une image claire.
+        previous = QColor(238, 240, 248, 200) if self.cfg.compact_transparent else QColor(theme.MIST)
+        if self._top_english:
+            previous = QColor(theme.ENGLISH)
+        return previous, QColor(theme.LIGHT)
+
+    @staticmethod
+    def _css(color: QColor) -> str:
+        return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha()})"
+
+    def _line_style(self, size: float, weight: int, color: QColor) -> str:
+        return (
+            f'font-family: "{theme.DISPLAY}"; font-size: {round(size)}px; '
+            f"font-weight: {weight}; color: {self._css(color)};"
+        )
+
     def _style_lines(self) -> None:
         size = self.cfg.overlay_font_size
-        # Sur fond transparent, le gris de la ligne précédente disparaît sur une image claire.
-        previous = "rgba(238, 240, 248, 200)" if self.cfg.compact_transparent else theme.MIST
-        if self._top_english:
-            previous = theme.ENGLISH
-        display = f'font-family: "{theme.DISPLAY}";'
-        self._previous.setStyleSheet(f"{display} font-size: {round(size * 0.72)}px; color: {previous};")
-        self._current.setStyleSheet(f"{display} font-size: {size}px; font-weight: 600; color: {theme.LIGHT};")
+        previous, current = self._colors()
+        self._previous.setStyleSheet(self._line_style(size * 0.72, 400, previous))
+        self._current.setStyleSheet(self._line_style(size, 600, current))
 
     def _transparent_toggled(self, on: bool) -> None:
         self.cfg.compact_transparent = on
@@ -206,12 +261,71 @@ class CompactWindow(QWidget):
         if top_english != self._top_english:
             self._top_english = top_english
             self._style_lines()
+        shifted = (
+            not top_english
+            and bool(previous)
+            and previous == self._current.text()
+            and current != previous
+            and self.isVisible()
+        )
+        if shifted:
+            start = QRect(self.mapToGlobal(self._current.pos()), self._current.size())
+            image = self._current.grab()  # avec son contour en mode transparent
         self._previous.setText(previous)
         self._previous.setVisible(bool(previous))
         waiting = "En écoute…" if self._running else "Clique sur ▶ pour démarrer"
         self._current.setText(current or ("" if previous else waiting))
         self._current.setVisible(bool(self._current.text()))
         self._fit()
+        if shifted:
+            self._start_shift(start, image)
+        elif self._shift.state() == QVariantAnimation.State.Running and not top_english:
+            self._shift.setCurrentTime(self._shift.duration())  # le texte a encore changé : on finit net
+
+    def _start_shift(self, start: QRect, image: QPixmap) -> None:
+        self._shift.stop()
+        self.layout().activate()  # positions définitives des deux lignes
+        self._shift_from = QRect(self.mapFromGlobal(start.topLeft()), start.size())
+        # Arrivée : l'image réduite à la taille de la petite ligne, centrée sur elle.
+        target = self._previous.geometry()
+        scale = min(0.72, target.width() / max(1, start.width()))
+        size = QSize(round(start.width() * scale), round(start.height() * scale))
+        self._shift_to = QRect(QPoint(0, 0), size)
+        self._shift_to.moveCenter(target.center())
+        self._ghost.pixmap = image
+        self._ghost.show()
+        self._ghost.raise_()
+        self._previous.setStyleSheet(self._previous.styleSheet() + " color: transparent;")
+        self._shift_step(0.0)
+        self._shift.start()
+
+    def _shift_step(self, value: float) -> None:
+        t = float(value)  # position, avec la courbe de mouvement
+        # Les fondus suivent le temps écoulé, pas la courbe : sinon tout apparaît d'un coup au début.
+        elapsed = self._shift.currentTime() / self._shift.duration()
+        a, b = self._shift_from, self._shift_to
+        self._ghost.setGeometry(
+            round(a.x() + (b.x() - a.x()) * t),
+            round(a.y() + (b.y() - a.y()) * t),
+            round(a.width() + (b.width() - a.width()) * t),
+            round(a.height() + (b.height() - a.height()) * t),
+        )
+        # En fin de course, l'image s'efface au profit du vrai texte de la petite ligne.
+        settle = min(1.0, max(0.0, (elapsed - 0.88) / 0.12))
+        self._ghost.opacity = 1.0 - settle
+        self._ghost.update()
+        small, big = self._colors()
+        previous = QColor(small)
+        previous.setAlphaF(small.alphaF() * settle)
+        self._previous.setStyleSheet(self._line_style(self.cfg.overlay_font_size * 0.72, 400, previous))
+        # La nouvelle phrase n'apparaît qu'une fois l'ancienne sortie de sa ligne.
+        fade = QColor(big)
+        fade.setAlphaF(big.alphaF() * min(1.0, max(0.0, (elapsed - 0.5) / 0.4)))
+        self._current.setStyleSheet(self._line_style(self.cfg.overlay_font_size, 600, fade))
+
+    def _shift_done(self) -> None:
+        self._ghost.hide()
+        self._style_lines()
 
     # Géométrie
 
